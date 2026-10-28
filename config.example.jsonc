@@ -56,7 +56,7 @@
   },
 
   // Types a user and password into the host's sign-on screen. A logon waits for a
-  // screen containing readyText, types user, Newline, password, Enter, and waits for
+  // screen containing readyText, types user, Tab, password, Enter, and waits for
   // doneText; the page shows the host only once it has finished or failed.
   // Without single sign-on, the owner logs on by hand from the logon dialog.
   "logon": {

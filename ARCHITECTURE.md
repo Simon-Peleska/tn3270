@@ -122,7 +122,7 @@ quiet.
 ### Logon
 
 A logon (`Session.logon`) waits for a screen holding `logon.readyText`, types
-user, Newline, password, Enter, and waits for `logon.doneText`. While it runs,
+user, Tab, password, Enter, and waits for `logon.doneText`. While it runs,
 `loggingOn` holds every paint back and refuses input, so nobody sees the sign-on
 screen or types into it; when it ends, for good or ill, the whole screen is
 painted at once. The done-wait starts before the typing, because a run with

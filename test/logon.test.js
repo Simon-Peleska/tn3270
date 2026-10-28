@@ -409,6 +409,45 @@ test("a logon by hand types the user and password the owner gave", async (t) => 
   assert.equal(session.undoStack.length, 0, "the password is not history");
 });
 
+test("a logon tabs from the user to a password field on the same row", async (t) => {
+  const fixture = await signOnSession(
+    {
+      ...logonConfig({}),
+      logon: { ...logonConfig({}).logon, readyText: "PASSWD" },
+    },
+    "",
+  );
+  t.after(() => fixture.close());
+  const { host, session } = fixture;
+  // Erase/Write, then on row 1: "USER", an 8-cell input at column 7,
+  // "PASSWD", a hidden 8-cell input at column 23, the cursor in the first.
+  const screen =
+    "f5c3" +
+    "114040" +
+    "1d60" +
+    ebcdicHex("USER") +
+    "1d40" +
+    "40".repeat(8) +
+    "1d60" +
+    ebcdicHex("PASSWD") +
+    "1d4c" +
+    "40".repeat(8) +
+    "1d60" +
+    "1140c613" +
+    "ffef";
+  host.socket?.write(Buffer.from(screen, "hex"));
+
+  const done = session.logonByHand(session.ownerPass, "SIMON", "secret");
+  await host.waitUntil(
+    () => host.received.includes("1140d6" + ebcdicHex("secret")),
+    5000,
+    "the password to be sent from the field after the user's",
+  );
+  assert.ok(host.received.includes("1140c6" + ebcdicHex("SIMON")));
+  host.socket?.write(Buffer.from(READY_RECORD, "hex"));
+  await done;
+});
+
 test("a logon by hand fails with its own code, and only for the owner", async (t) => {
   const fixture = await signOnSession(logonConfig({ timeoutMs: 300 }), "");
   t.after(() => fixture.close());

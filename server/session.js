@@ -756,7 +756,7 @@ export class Session {
   }
 
   /**
-   * Waits for the logon screen, types the user, Newline, the password and
+   * Waits for the logon screen, types the user, Tab, the password and
    * Enter, then waits for the screen a logon lands on. Viewers are shown none
    * of the host until it has finished or failed. The password goes straight to
    * the emulator: never to the log, the recorder or the undo history.
@@ -787,7 +787,7 @@ export class Session {
       this.emulator
         .run([
           { action: "PasteString", args: [hex(user)] },
-          { action: "Newline" },
+          { action: "Tab" },
           { action: "PasteString", args: [hex(secret)] },
           { action: "Enter" },
         ])
