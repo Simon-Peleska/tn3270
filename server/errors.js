@@ -156,6 +156,8 @@ export const ERRORS = Object.freeze({
   E9003: "DCAS refused the PassTicket request",
   E9004: "DCAS answer was not understood",
   E9005: "DCAS certificate files could not be read",
+  E9006: "PassTicket key file could not be read",
+  E9007: "PassTicket key is not valid",
 });
 
 /** @typedef {keyof typeof ERRORS} ErrorCode */

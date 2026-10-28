@@ -9,6 +9,7 @@ import { AppError, describeError } from "./errors.js";
 import { MAX_CELLS, isHostAllowed } from "./protocol.js";
 import { logger, logsDebug } from "./log.js";
 import { requestPassTicket } from "./dcas.js";
+import { makePassTicket } from "./passticket.js";
 
 /**
  * @typedef {object} Viewer
@@ -711,18 +712,23 @@ export class Session {
   }
 
   /**
-   * Single sign-on, as the user the proxy named, with a PassTicket from DCAS.
+   * Single sign-on, as the user the proxy named, with a PassTicket made here
+   * from the application's key when there is one, and from DCAS otherwise.
    * Any failure hands the owner the logon dialog instead.
    *
    * @returns {Promise<void>}
    */
   async signOn() {
-    const { dcas, timeoutMs } = this.config.logon;
+    const { dcas, passticket, timeoutMs } = this.config.logon;
     // RACF user IDs are upper case, and the PassTicket is made for exactly that.
     const user = this.remoteUser.toUpperCase();
     try {
       if (user === "") throw new AppError("E3023", this.id);
-      await this.logon(user, () => requestPassTicket(dcas, user, timeoutMs));
+      await this.logon(user, () =>
+        passticket.keyFile !== ""
+          ? makePassTicket(passticket, user)
+          : requestPassTicket(dcas, user, timeoutMs),
+      );
       this.logonFailure = null;
     } catch (err) {
       this.log.error(err, { user });

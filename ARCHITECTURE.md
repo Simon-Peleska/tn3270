@@ -131,8 +131,10 @@ does must still hit the timeout. The typed input is kept out of undo history
 and the debug log.
 
 Single sign-on starts it on connect, with the `X-Remote-User` name and a
-PassTicket from z/OS DCAS (`server/dcas.js`, IBM's Format 2 over mutual TLS).
-Any failure — config, DCAS, timeouts — sends the owner a `logon` message, and
+PassTicket. With an application key configured it is made here
+(`server/passticket.js`, IBM's legacy and enhanced generator algorithms);
+otherwise it comes from z/OS DCAS (`server/dcas.js`, IBM's Format 2 over mutual
+TLS). Any failure — config, key file, DCAS, timeouts — sends the owner a `logon` message, and
 the page opens the logon dialog, which posts to `/api/sessions/<id>/logon` and
 runs the same `logon` with what the owner typed. A wrong password is not
 recognised as such: the host simply never shows `doneText`, and it ends as

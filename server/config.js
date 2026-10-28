@@ -22,6 +22,7 @@ import { AppError } from "./errors.js";
  * @property {number} timeoutMs for each wait: for either screen, and for DCAS
  * @property {boolean} sso on only when asked for and every key it needs is set
  * @property {DcasConfig} dcas
+ * @property {PassTicketConfig} passticket
  * @property {string[]} ssoMissing what single sign-on still needs, when it is asked for
  */
 
@@ -33,6 +34,16 @@ import { AppError } from "./errors.js";
  * @property {string} certFile this server's client certificate, PEM
  * @property {string} keyFile its private key, PEM
  * @property {string} caFile what DCAS's certificate is checked against, PEM; '' for the system's
+ */
+
+/**
+ * PassTickets made here, from the application's key, in place of DCAS's.
+ *
+ * @typedef {object} PassTicketConfig
+ * @property {string} applid the application the PassTicket is for
+ * @property {string} keyFile the PTKTDATA profile's key, as hex; '' asks DCAS instead
+ * @property {import('./passticket.js').PassTicketType} type legacy for a KEYMASKED
+ *   or KEYENCRYPTED key, upper or mixed for an enhanced one of that TYPE
  */
 
 /** Emulator settings by their node3270 name. @typedef {Record<string, string | number | boolean | null>} Settings */
@@ -154,6 +165,11 @@ const DEFAULTS = {
       keyFile: "",
       caFile: "",
     },
+    passticket: {
+      applid: "",
+      keyFile: "",
+      type: "legacy",
+    },
     ssoMissing: [],
   },
 };
@@ -195,19 +211,38 @@ function logon(root, trustProxyHeaders) {
     keyFile: str(dcasSection, "logon.dcas", "keyFile", ""),
     caFile: str(dcasSection, "logon.dcas", "caFile", ""),
   };
+  const passticketSection = section(logonSection, "passticket");
+  const type = str(
+    passticketSection,
+    "logon.passticket",
+    "type",
+    DEFAULTS.logon.passticket.type,
+  );
+  if (type !== "legacy" && type !== "upper" && type !== "mixed")
+    throw new AppError(
+      "E1004",
+      `"logon.passticket.type" must be legacy, upper or mixed, got ${type}`,
+    );
+  const passticket = {
+    applid: str(passticketSection, "logon.passticket", "applid", ""),
+    keyFile: str(passticketSection, "logon.passticket", "keyFile", ""),
+    type: /** @type {import('./passticket.js').PassTicketType} */ (type),
+  };
+  const local = passticket.keyFile !== "";
   const ssoMissing = !asked
     ? []
     : [
         readyText === "" ? "logon.readyText" : "",
         doneText === "" ? "logon.doneText" : "",
-        dcas.host === "" ? "logon.dcas.host" : "",
-        dcas.applid === "" ? "logon.dcas.applid" : "",
-        dcas.certFile === "" ? "logon.dcas.certFile" : "",
-        dcas.keyFile === "" ? "logon.dcas.keyFile" : "",
+        local && passticket.applid === "" ? "logon.passticket.applid" : "",
+        !local && dcas.host === "" ? "logon.dcas.host" : "",
+        !local && dcas.applid === "" ? "logon.dcas.applid" : "",
+        !local && dcas.certFile === "" ? "logon.dcas.certFile" : "",
+        !local && dcas.keyFile === "" ? "logon.dcas.keyFile" : "",
         trustProxyHeaders ? "" : "security.trustProxyHeaders",
       ].filter((key) => key !== "");
   const sso = asked && ssoMissing.length === 0;
-  return { readyText, doneText, timeoutMs, sso, dcas, ssoMissing };
+  return { readyText, doneText, timeoutMs, sso, dcas, passticket, ssoMissing };
 }
 
 /**

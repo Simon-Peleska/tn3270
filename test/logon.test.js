@@ -1,9 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer } from "node:tls";
 import { Session } from "../server/session.js";
 import { decodeReply, encodeRequest } from "../server/dcas.js";
+import {
+  generatePassTicket,
+  translateEnhanced,
+  translateLegacy,
+} from "../server/passticket.js";
 import { codePage } from "../3270/src/charset.js";
 import { FAKEHOST_CA, FAKEHOST_KEY } from "./fakehost.js";
 import {
@@ -271,6 +278,112 @@ test("an owner who attaches after single sign-on failed still gets the dialog", 
   const logon = owner.messages.find((m) => m.type === "logon");
   assert.equal(logon?.type === "logon" ? logon.code : "", "E3023");
   assert.equal(session.logonFailure, null, "told once");
+});
+
+const LEGACY_KEY = Buffer.from("0123456789ABCDEF", "hex");
+const ENHANCED_KEY = Buffer.from(
+  "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "hex",
+);
+
+test("a PassTicket's last step turns the time-coder's bits into characters as IBM's examples do", () => {
+  assert.equal(translateLegacy(0x07247f79), "QHOAH1TV");
+  assert.equal(translateLegacy(0x352ca2fc), "DRSIK8LY");
+  assert.equal(translateLegacy(0xd64568f4), "NWAFWEPQ");
+  assert.equal(translateEnhanced(2n ** 41n - 1n, "upper"), "S27TO3CV");
+  assert.equal(translateEnhanced(0n, "mixed"), "00000000");
+  assert.equal(translateEnhanced(2n ** 48n - 1n, "mixed"), "________");
+});
+
+test("a PassTicket stays what it was for the same user, application, key and second", () => {
+  /** @param {Buffer} key @param {import('../server/passticket.js').PassTicketType} type @param {number} seconds */
+  const ticket = (key, type, seconds) =>
+    generatePassTicket({ user: "IBMUSER", applid: "TSO", key, type, seconds });
+  assert.equal(ticket(LEGACY_KEY, "legacy", 1700000000), "G8DV46BS");
+  assert.equal(ticket(LEGACY_KEY, "legacy", 1700000001), "JUK9MPUG");
+  assert.equal(ticket(ENHANCED_KEY, "upper", 1700000000), "FTM86W5V");
+  assert.equal(ticket(ENHANCED_KEY, "upper", 1700000001), "6D7JTF3C");
+  assert.equal(ticket(ENHANCED_KEY, "mixed", 1700000000), "SWVAHNTl");
+  assert.equal(ticket(ENHANCED_KEY, "mixed", 1700000001), "5Xg6Bs1e");
+});
+
+/**
+ * @param {string | null} keyHex what the key file holds; null for no key file at all
+ * @param {import('../server/passticket.js').PassTicketType} type
+ */
+function passTicketConfig(keyHex, type) {
+  const dir = mkdtempSync(join(tmpdir(), "tn3270-passticket-"));
+  const keyFile = join(dir, "TSO.key");
+  if (keyHex !== null) writeFileSync(keyFile, `${keyHex}\n`);
+  const config = logonConfig({});
+  return {
+    dir,
+    config: {
+      ...config,
+      logon: {
+        ...config.logon,
+        sso: true,
+        passticket: { applid: "tso", keyFile, type },
+      },
+    },
+  };
+}
+
+test("single sign-on types a PassTicket made here from the application's key", async (t) => {
+  for (const [key, type] of /** @type {const} */ ([
+    [LEGACY_KEY, "legacy"],
+    [ENHANCED_KEY, "upper"],
+  ])) {
+    const { dir, config } = passTicketConfig(key.toString("hex"), type);
+    const now = Math.floor(Date.now() / 1000);
+    const fixture = await signOnSession(config, "ibmuser");
+    t.after(async () => {
+      await fixture.close();
+      rmSync(dir, { recursive: true });
+    });
+    const { host } = fixture;
+    // The second the ticket is made in is after now, and well within a few.
+    const tickets = [0, 1, 2, 3, 4, 5].map((later) =>
+      ebcdicHex(
+        generatePassTicket({
+          user: "IBMUSER",
+          applid: "TSO",
+          key,
+          type,
+          seconds: now + later,
+        }),
+      ),
+    );
+    await host.waitUntil(
+      () =>
+        host.received.includes(ebcdicHex("IBMUSER")) &&
+        tickets.some((ticket) => host.received.includes(ticket)),
+      5000,
+      `the user and ${type} PassTicket to be typed`,
+    );
+  }
+});
+
+test("a PassTicket key that cannot be read or is not a key hands the owner the logon dialog", async (t) => {
+  for (const [keyHex, type, code] of /** @type {const} */ ([
+    [null, "legacy", "E9006"],
+    ["0123456789ABCDEF", "upper", "E9007"],
+    ["0123456789ABCDEG", "legacy", "E9007"],
+  ])) {
+    const { dir, config } = passTicketConfig(keyHex, type);
+    const fixture = await signOnSession(config, "simon");
+    t.after(async () => {
+      await fixture.close();
+      rmSync(dir, { recursive: true });
+    });
+    await waitUntil(
+      () => fixture.owner.messages.some((m) => m.type === "logon"),
+      `the logon dialog for ${code}`,
+    );
+    const logon = fixture.owner.messages.find((m) => m.type === "logon");
+    assert.equal(logon?.type === "logon" ? logon.code : "", code);
+    assert.ok(!fixture.host.received.includes(ebcdicHex("SIMON")));
+  }
 });
 
 test("a logon by hand types the user and password the owner gave", async (t) => {
