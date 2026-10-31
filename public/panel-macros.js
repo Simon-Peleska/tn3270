@@ -1,5 +1,4 @@
 import { macroCommand } from "./keymap.js";
-import { TRANSFER_WAYS, macroTransfer, wayLabel } from "./transfers.js";
 
 export const macrosLayout = {
   title: "TN3270 Macros",
@@ -78,10 +77,6 @@ export const macrosLayout = {
 /** @param {import('./macros.js').MacroStep} step @returns {string} */
 function stepLabel(step) {
   if (step.text) return step.text;
-  if (step.action === "Download" || step.action === "Upload") {
-    const transfer = macroTransfer(step);
-    return `${wayLabel(transfer)}: ${transfer.hostFile}`;
-  }
   return `${step.action}${step.args.join("")}`;
 }
 
@@ -112,12 +107,7 @@ export const macroEditLayout = {
       return;
     }
     view.field("command", 2, 1, 1, "");
-    view.say(
-      2,
-      3,
-      "E=Edit A=Add C=Cursor Move F=Transfer D=Delete F5=Exit",
-      "turquoise",
-    );
+    view.say(2, 3, "E=Edit A=Add C=Cursor Move D=Delete F5=Exit", "turquoise");
   },
 
   /** @param {import('./panels.js').Panels} panel @param {string} id @returns {string} */
@@ -138,7 +128,6 @@ export const macroEditLayout = {
       e: () => panel.startMacroCapture(index, true),
       a: () => panel.startMacroCapture(index + 1),
       c: () => panel.openMacroCursor(index + 1),
-      f: () => panel.openMacroTransfer(index + 1),
       d: () => {
         const removedAt = macro.steps.indexOf(step);
         macro.steps.splice(removedAt, 1);
@@ -190,7 +179,6 @@ export const macroEditLayout = {
       label: "New step",
       a: () => panel.startMacroCapture(macro.steps.length),
       c: () => panel.openMacroCursor(macro.steps.length),
-      f: () => panel.openMacroTransfer(macro.steps.length),
     });
     return items;
   },
@@ -234,61 +222,5 @@ export const macroCursorLayout = {
       return;
     }
     panel.addMacroCursorMove(y - 1, x - 1);
-  },
-};
-
-export const macroTransferLayout = {
-  title: "TN3270 Add Transfer",
-
-  /** @param {import('./panels.js').Panels} panel @param {import('./panels.js').PanelView} view */
-  render(panel, view) {
-    view.say(1, 2, "Option   ===>", "green");
-    view.field("option", 1, 16, 1, panel.transferOption);
-    TRANSFER_WAYS.forEach((way, index) =>
-      view.say(2 + index, 4, `${way.option}  ${wayLabel(way)}`, "turquoise"),
-    );
-    view.say(7, 2, "Data set ===>", "green");
-    view.field("hostFile", 7, 16, 56, panel.transferHostFile);
-    view.say(8, 2, "Command  ===>", "green");
-    view.field("hostCommand", 8, 16, 30, panel.transferCommand);
-    view.say(
-      10,
-      2,
-      "Enter adds a step that transfers the data set, as the Transfer",
-      "turquoise",
-    );
-    view.say(
-      11,
-      2,
-      "panel does. The steps after it wait until the transfer is done.",
-      "turquoise",
-    );
-  },
-
-  /** @param {import('./panels.js').Panels} panel @param {Record<string, string>} values */
-  input(panel, values) {
-    const option = (values.option ?? "").trim();
-    const hostFile = (values.hostFile ?? "").trim();
-    const hostCommand = (values.hostCommand ?? "").trim();
-    panel.transferOption = option;
-    panel.transferHostFile = hostFile;
-    panel.transferCommand = hostCommand;
-    const way = TRANSFER_WAYS.find((entry) => entry.option === option);
-    if (way === undefined) {
-      panel.message = panel.problem("E5058", "Type an option from 1 to 4");
-      return;
-    }
-    if (hostFile === "" || hostCommand === "") {
-      panel.message = panel.problem(
-        "E5050",
-        "Type a data set name and a command",
-      );
-      return;
-    }
-    panel.addMacroStep({
-      text: "",
-      action: way.direction === "upload" ? "Upload" : "Download",
-      args: [hostFile, hostCommand, way.place],
-    });
   },
 };

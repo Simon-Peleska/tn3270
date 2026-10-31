@@ -6,65 +6,7 @@ import {
   paneShares,
   parseSessionHash,
   sessionHash,
-  sessionKey,
 } from "../public/sessions.js";
-import { key } from "./keyevent.js";
-
-test("Ctrl and a digit puts the keyboard on that session", () => {
-  assert.deepEqual(
-    sessionKey(key({ key: "1", code: "Digit1", ctrlKey: true })),
-    {
-      action: "switch",
-      index: 0,
-    },
-  );
-  assert.deepEqual(
-    sessionKey(key({ key: "4", code: "Digit4", ctrlKey: true })),
-    {
-      action: "switch",
-      index: 3,
-    },
-  );
-});
-
-test("Ctrl+Shift and a digit splits the page into that many panes", () => {
-  assert.deepEqual(
-    sessionKey(
-      key({ key: "!", code: "Digit1", ctrlKey: true, shiftKey: true }),
-    ),
-    { action: "layout", panes: 1 },
-  );
-  // Shift-2 prints " on a German keyboard and @ on a US one, so the digit comes from the code.
-  assert.deepEqual(
-    sessionKey(
-      key({ key: '"', code: "Digit2", ctrlKey: true, shiftKey: true }),
-    ),
-    { action: "layout", panes: 2 },
-  );
-  assert.deepEqual(
-    sessionKey(
-      key({ key: "$", code: "Digit4", ctrlKey: true, shiftKey: true }),
-    ),
-    { action: "layout", panes: 4 },
-  );
-});
-
-test("anything else is left to the keymap", () => {
-  for (const pressed of [
-    { key: "1", code: "Digit1" },
-    { key: "1", code: "Digit1", ctrlKey: true, altKey: true },
-    { key: "1", code: "Digit1", ctrlKey: true, metaKey: true },
-    { key: "0", code: "Digit0", ctrlKey: true },
-    {
-      key: String(MAX_SESSIONS + 1),
-      code: `Digit${MAX_SESSIONS + 1}`,
-      ctrlKey: true,
-    },
-    { key: "1", code: "Numpad1", ctrlKey: true },
-    { key: "b", code: "KeyB", ctrlKey: true },
-  ])
-    assert.equal(sessionKey(key(pressed)), null, JSON.stringify(pressed));
-});
 
 test("each layout covers the whole page and no pane overlaps another", () => {
   for (let count = 1; count <= 4; count++) {

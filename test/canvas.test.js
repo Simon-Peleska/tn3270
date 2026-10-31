@@ -471,7 +471,7 @@ test("data set names are found on the host screen and underlined once they are i
     cursor: { row: 0, col: 0, on: false },
   });
   assert.deepEqual(
-    [...screen.datasetNames()],
+    [...new Set(screen.datasets)].filter((name) => name !== null),
     [
       "USER.PLI.SOURCE(PGM1)",
       "USER.PLI.SOURCE(PGM2)",

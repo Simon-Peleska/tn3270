@@ -1,26 +1,10 @@
 /**
- * Up to four host sessions in one tab: Ctrl+1-4 puts the keyboard on one, and
- * Ctrl+Shift+1-4 splits the page into that many panes. The browser-free parts
- * live here so tests can drive them.
+ * Up to four host sessions in one tab: the Session commands put the keyboard on
+ * one, and the Panes commands split the page into that many panes. The
+ * browser-free parts live here so tests can drive them.
  */
 
 export const MAX_SESSIONS = 4;
-
-/**
- * `code`, not `key`: Shift-2 prints `"` on a German keyboard and `@` on a US
- * one, so a binding by character could not be the same key everywhere.
- *
- * @param {KeyboardEvent} event
- * @returns {{ action: 'switch', index: number } | { action: 'layout', panes: number } | null}
- */
-export function sessionKey(event) {
-  if (!event.ctrlKey || event.altKey || event.metaKey) return null;
-  const digit = /^Digit([1-9])$/.exec(event.code ?? "");
-  const number = Number(digit?.[1] ?? 0);
-  if (number < 1 || number > MAX_SESSIONS) return null;
-  if (event.shiftKey) return { action: "layout", panes: number };
-  return { action: "switch", index: number - 1 };
-}
 
 /**
  * Sessions travel in the URL fragment in slot order (`#id1,,id3`); an empty

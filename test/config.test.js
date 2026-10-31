@@ -6,11 +6,7 @@ import {
   validateConfig,
   loadConfig,
 } from "../server/config.js";
-import {
-  MAX_UPLOAD_CHARS,
-  parseClientMessage,
-  isHostAllowed,
-} from "../server/protocol.js";
+import { parseClientMessage, isHostAllowed } from "../server/protocol.js";
 import { AppError } from "../server/errors.js";
 
 test("comments are stripped and JSON survives", () => {
@@ -334,14 +330,13 @@ test("a paste far larger than a screen is refused", () => {
   );
 });
 
-test("a macro carries only actions, text, pastes and transfers, each checked like one sent alone", () => {
+test("a macro carries only actions, text and pastes, each checked like one sent alone", () => {
   const macro = {
     type: "macro",
     steps: [
       { type: "text", value: "1.3" },
       { type: "paste", text: "1.3.4" },
       { type: "action", action: "Enter", args: [] },
-      { type: "transfer", hostFile: "'U.DL'", hostCommand: "TSO IND$FILE" },
     ],
   };
   assert.deepEqual(parseClientMessage(JSON.stringify(macro)), macro);
@@ -350,7 +345,7 @@ test("a macro carries only actions, text, pastes and transfers, each checked lik
     [{ type: "connect", host: "elsewhere:23" }],
     [{ type: "action", action: "Script", args: [] }],
     [{ type: "macro", steps: [] }],
-    [{ type: "transfer", hostFile: "", hostCommand: "TSO IND$FILE" }],
+    [{ type: "transfer", hostFile: "'U.DL'", hostCommand: "TSO IND$FILE" }],
     [null],
   ])
     assert.throws(
@@ -486,43 +481,4 @@ test("single sign-on with a PassTicket key needs no DCAS, only the application",
     () => validateConfig({ logon: { passticket: { type: "lower" } } }),
     /\[E1004\].*logon\.passticket\.type/,
   );
-});
-
-test("a transfer names a data set and a command that fit on one line, and an upload carries its text", () => {
-  const transfer = {
-    type: "transfer",
-    hostFile: "'USER.DATA(MEM)'",
-    hostCommand: "TSO IND\\e005BFILE",
-  };
-  assert.deepEqual(parseClientMessage(JSON.stringify(transfer)), transfer);
-  const upload = { ...transfer, id: 7, upload: "LINE 1\nLINE 2\n" };
-  assert.deepEqual(parseClientMessage(JSON.stringify(upload)), upload);
-  assert.deepEqual(parseClientMessage('{"type":"transferCancel"}'), {
-    type: "transferCancel",
-  });
-  for (const body of [
-    { hostCommand: "IND$FILE" },
-    { hostFile: "", hostCommand: "IND$FILE" },
-    { hostFile: "A\nB", hostCommand: "IND$FILE" },
-    { hostFile: "A", hostCommand: "X".repeat(81) },
-    { hostFile: "A", hostCommand: 5 },
-    { hostFile: "A", hostCommand: "IND$FILE", upload: 5 },
-    { hostFile: "A", hostCommand: "IND$FILE", id: 0 },
-    { hostFile: "A", hostCommand: "IND$FILE", id: "1" },
-    {
-      hostFile: "A",
-      hostCommand: "IND$FILE",
-      upload: "X".repeat(MAX_UPLOAD_CHARS + 1),
-    },
-  ]) {
-    assert.throws(
-      () => parseClientMessage(JSON.stringify({ type: "transfer", ...body })),
-      (err) => {
-        assert.ok(err instanceof AppError);
-        assert.equal(err.code, "E4002");
-        return true;
-      },
-      JSON.stringify(body),
-    );
-  }
 });

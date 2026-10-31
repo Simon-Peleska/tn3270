@@ -615,6 +615,51 @@ test("AltGr characters are text on Windows, which reports AltGr as Ctrl+Alt", ()
   );
 });
 
+test("Ctrl and a digit puts the keyboard on a session, Ctrl+Shift lays out that many panes", () => {
+  assert.deepEqual(
+    mapKey(key({ key: "1", code: "Digit1", ctrlKey: true }), lookup),
+    { kind: "client", command: "Session1" },
+  );
+  assert.deepEqual(
+    mapKey(key({ key: "4", code: "Digit4", ctrlKey: true }), lookup),
+    { kind: "client", command: "Session4" },
+  );
+  // Shift-2 prints " on a German keyboard and @ on a US one.
+  for (const printed of ['"', "@"])
+    assert.deepEqual(
+      mapKey(
+        key({ key: printed, code: "Digit2", ctrlKey: true, shiftKey: true }),
+        lookup,
+      ),
+      { kind: "client", command: "Panes2" },
+    );
+  assert.equal(comboLabel(DEFAULT_BINDINGS.Panes3[0]), "Ctrl+Shift+3");
+  for (const pressed of [
+    { key: "1", code: "Digit1" },
+    { key: "5", code: "Digit5", ctrlKey: true },
+  ])
+    assert.equal(
+      mapKey(key(pressed), lookup)?.kind === "client",
+      false,
+      JSON.stringify(pressed),
+    );
+});
+
+test("the session keys can be bound elsewhere, like any command", () => {
+  const moved = buildLookup({
+    ...DEFAULT_BINDINGS,
+    Session2: [/** @type {any} */ (parseCombo("Alt+2"))],
+  });
+  assert.deepEqual(
+    mapKey(key({ key: "2", code: "Digit2", altKey: true }), moved),
+    { kind: "client", command: "Session2" },
+  );
+  assert.equal(
+    mapKey(key({ key: "2", code: "Digit2", ctrlKey: true }), moved),
+    null,
+  );
+});
+
 test("a binding can be removed even with none left for its command", () => {
   const empty = buildLookup({ ...DEFAULT_BINDINGS, Attn: [] });
   assert.equal(mapKey(key({ key: "Escape", code: "Escape" }), empty), null);

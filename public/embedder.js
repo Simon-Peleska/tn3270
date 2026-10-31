@@ -132,14 +132,16 @@ function request(type, fields, timeoutMs) {
  * Asks the editor about the names it has not been asked about yet. A name it
  * did not answer for in time is asked about again with the next paint.
  *
- * @param {Iterable<string>} names
+ * @param {(string | null)[]} cells the screen's data set name at each cell
  * @returns {void}
  */
-export function resolveDatasets(names) {
+export function resolveDatasets(cells) {
   if (!capabilities.has("resolveDatasets")) return;
-  const unasked = [...names].filter(
-    (name) => !known.has(name) && !asking.has(name),
-  );
+  /** @type {string[]} */
+  const unasked = [];
+  for (const name of new Set(cells))
+    if (name !== null && !known.has(name) && !asking.has(name))
+      unasked.push(name);
   if (unasked.length === 0) return;
   for (const name of unasked) asking.add(name);
   const askedIn = generation;

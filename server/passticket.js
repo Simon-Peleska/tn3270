@@ -5,10 +5,8 @@
 // enhanced, on an HMAC-SHA-512 key, in its UPPER or MIXED character set.
 import { createCipheriv, createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { codePage } from "../3270/src/charset.js";
+import { toEbcdic } from "./dcas.js";
 import { AppError } from "./errors.js";
-
-const EBCDIC = codePage("cp1047");
 
 const LEGACY_PERMUTATIONS = [
   [10, 2, 12, 4, 14, 6, 16, 8, 9, 1, 11, 3, 13, 5, 15, 7],
@@ -26,11 +24,7 @@ const ENHANCED_CHARACTERS =
 
 /** @param {string} text @returns {Buffer} 8 bytes of EBCDIC, blank padded */
 function padded(text) {
-  return Buffer.from(
-    [...text.padEnd(8, " ")].map(
-      (ch) => EBCDIC.toEbcdic.get(ch.codePointAt(0) ?? 0) ?? 0x6f,
-    ),
-  );
+  return toEbcdic(text.padEnd(8, " "));
 }
 
 /** @param {Buffer} a @param {Buffer} b @returns {Buffer} */
@@ -110,7 +104,7 @@ function legacy(key, user, applid, seconds) {
   const timed = xor(digest.subarray(0, 4), time);
 
   const pad = Buffer.alloc(12, 0x55);
-  padded(user).subarray(0, user.length).copy(pad);
+  userBytes.subarray(0, user.length).copy(pad);
   let left = timed.subarray(0, 2);
   let right = timed.subarray(2, 4);
   for (let round = 1; round <= 6; round++) {

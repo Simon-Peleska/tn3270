@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Transfers } from "../public/transfers.js";
 import { Macros } from "../public/macros.js";
 import { Keymap } from "../public/keymap.js";
 
@@ -14,8 +13,6 @@ function fixture() {
   const keymap = new Keymap(() => {});
   const macros = new Macros({
     dispatch: (message) => calls.dispatched.push(message) > 0,
-    prepareTransfer: (step, sources) =>
-      new Transfers({ saveFile: () => {} }).prepare(step, sources),
     persist: (values) => calls.saved.push(structuredClone(values)),
     keymap,
   });
@@ -52,6 +49,25 @@ test("older combined steps load as one input per step", () => {
   assert.deepEqual(macros.macros[0].steps, [
     ...[..."logon"].map((text) => ({ text, action: "", args: [] })),
     { text: "", action: "Enter", args: [] },
+  ]);
+});
+
+test("a saved macro's data set transfers are dropped, and the rest kept", () => {
+  const { macros } = fixture();
+  macros.load([
+    {
+      name: "Get",
+      steps: [
+        { text: "", action: "Enter", args: [] },
+        { text: "", action: "Download", args: ["'OLD'", "TSO IND\\e005BFILE"] },
+        { text: "", action: "Upload", args: ["'NEW'", "TSO IND\\e005BFILE"] },
+        { text: "", action: "PF", args: ["3"] },
+      ],
+    },
+  ]);
+  assert.deepEqual(macros.macros[0].steps, [
+    { text: "", action: "Enter", args: [] },
+    { text: "", action: "PF", args: ["3"] },
   ]);
 });
 

@@ -25,7 +25,7 @@ const RETURN_CODES = {
 };
 
 /** @param {string} text @returns {Buffer} */
-function toEbcdic(text) {
+export function toEbcdic(text) {
   return Buffer.from(
     [...text].map((ch) => EBCDIC.toEbcdic.get(ch.codePointAt(0) ?? 0) ?? 0x6f),
   );

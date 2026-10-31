@@ -201,8 +201,9 @@ export class Screen {
       : [...new Set(paint.rows.map((row) => row.row))];
     for (const row of rows) {
       if (row < 0 || row >= this.rows) continue;
+      const text = this.host.rowText(row);
       this.links.fill(null, row * this.cols, (row + 1) * this.cols);
-      for (const match of this.host.rowText(row).matchAll(URL_PATTERN)) {
+      for (const match of text.matchAll(URL_PATTERN)) {
         const url = match[0].replace(URL_END_PUNCTUATION, "");
         if (url === "") continue;
         try {
@@ -216,7 +217,7 @@ export class Screen {
         this.links.fill(url, start, start + url.length);
       }
       this.datasets.fill(null, row * this.cols, (row + 1) * this.cols);
-      for (const match of this.host.rowText(row).matchAll(DATASET_PATTERN)) {
+      for (const match of text.matchAll(DATASET_PATTERN)) {
         const dataset = match[0];
         const name = dataset.replace(/\(.*/, "");
         if (name.length > DATASET_NAME_MAX) continue;
@@ -239,13 +240,6 @@ export class Screen {
   datasetAt(row, col) {
     if (row < 0 || row >= this.rows || col < 0 || col >= this.cols) return null;
     return this.datasets[row * this.cols + col] ?? null;
-  }
-
-  /** @returns {Set<string>} every data set name on the host's screen */
-  datasetNames() {
-    const names = new Set(this.datasets);
-    names.delete(null);
-    return /** @type {Set<string>} */ (names);
   }
 
   /** @returns {void} */

@@ -93,7 +93,7 @@ export async function answerRest(res, session, path, request) {
   let result = { success: true, text: [], err: [], time: 0 };
   if (parsed.actions.length > 0) {
     try {
-      result = await session.runInTurn(parsed.actions, "REST");
+      result = await session.runInTurn(parsed.actions);
     } catch (cause) {
       throw new AppError("E7010", session.id, cause);
     }

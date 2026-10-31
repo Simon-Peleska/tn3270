@@ -35,7 +35,6 @@ import {
   TAB_ID,
 } from "./store.js";
 import { backoffDelay } from "./reconnect.js";
-import { TransferFailed, Transfers } from "./transfers.js";
 import {
   createSessionRequest,
   listSessions,
@@ -49,7 +48,6 @@ import {
   paneShares,
   parseSessionHash,
   sessionHash,
-  sessionKey,
 } from "./sessions.js";
 
 /**
@@ -402,23 +400,38 @@ function drawChrome(slot) {
 
 /** @type {number | null} */
 let chromeFrame = null;
+/** @type {Set<Session>} sessions whose pane the next frame draws */
+const stale = new Set();
 
 /**
- * The one way a frame happens. Every pane on screen gets its chrome rebuilt
- * from the current state and its canvas drawn again, so there is no such thing
- * as a half-updated screen — and nothing has to work out which part of it an
- * action touched.
+ * The one way a frame happens. A pane on screen gets its chrome rebuilt from
+ * the current state and its canvas drawn again whole, so there is no such
+ * thing as a half-updated pane. With a session, only its pane is drawn: a
+ * paint on one session leaves the other panes' pixels as they are.
  *
  * It happens once per frame rather than once per caller: one keystroke can
  * bring a paint and two status messages, and each rebuild clears an overlay the
  * size of the screen. Whatever the state is when the frame comes is what gets
  * drawn, which is the answer the last caller would have got anyway.
  *
+ * @param {Session} [slot] the one session whose pane changed; all when left out
  * @returns {void}
  */
-function redraw() {
-  if (chromeFrame !== null) return;
-  chromeFrame = requestAnimationFrame(drawNow);
+function redraw(slot) {
+  for (const index of panes) {
+    const shown = sessions[index];
+    if (shown !== null && (slot === undefined || shown === slot))
+      stale.add(shown);
+  }
+  if (chromeFrame === null) chromeFrame = requestAnimationFrame(drawStale);
+}
+
+/** @returns {void} */
+function drawStale() {
+  chromeFrame = null;
+  for (const slot of stale) if (displayed(slot)) drawPane(slot);
+  stale.clear();
+  writeAddress();
 }
 
 /**
@@ -428,15 +441,18 @@ function redraw() {
  * @returns {void}
  */
 function drawNow() {
-  if (chromeFrame !== null) cancelAnimationFrame(chromeFrame);
-  chromeFrame = null;
   for (const index of panes) {
     const slot = sessions[index];
-    if (slot === null) continue;
-    drawChrome(slot);
-    slot.screen.render();
+    if (slot !== null) drawPane(slot);
   }
   writeAddress();
+}
+
+/** @param {Session} slot @returns {void} */
+function drawPane(slot) {
+  stale.delete(slot);
+  drawChrome(slot);
+  slot.screen.render();
 }
 
 /**
@@ -518,7 +534,6 @@ function createSession(box) {
  * @property {string} id
  * @property {number} index its slot, Ctrl+1 being 0
  * @property {Screen} screen its slot's canvas
- * @property {Transfers} transfers the ones asked for on this session
  * @property {Map<number, string>} printJobs still arriving, by number
  * @property {WebSocket | null} socket
  * @property {number} attempt
@@ -556,10 +571,6 @@ function newSlot(id, index) {
     id,
     index,
     screen: screens[index],
-    transfers: new Transfers({
-      saveFile: (name, text) =>
-        downloadFile(name, text, "text/plain;charset=utf-8"),
-    }),
     printJobs: new Map(),
     socket: null,
     attempt: 0,
@@ -671,18 +682,6 @@ const keymap = new Keymap((bindings) => {
 
 const macros = new Macros({
   dispatch: (message) => sendUnrecorded(message),
-  prepareTransfer: (step, sources) => {
-    const prepared = session.transfers.prepare(step, sources);
-    // A macro's transfer has no panel to show how it went, so the screen does.
-    prepared.end.then(
-      (said) => console.info("macro transfer done", said),
-      (err) =>
-        err instanceof TransferFailed
-          ? showError(err.code, err.text)
-          : showError("E5053", "The transfer failed", err),
-    );
-    return prepared;
-  },
   persist: (values) => {
     saveMacros(values).catch((cause) => {
       showError("E5009", "Macros could not be saved on the server.", cause);
@@ -759,11 +758,6 @@ const panels = new Panels({
   insertCharacter: (character) => {
     deliver({ type: "text", value: character });
   },
-  transfer: (step) => {
-    const slot = session;
-    return slot.transfers.start(step, (message) => sendQuietly(message, slot));
-  },
-  cancelTransfer: () => sendQuietly({ type: "transferCancel" }),
 });
 
 importInput.addEventListener("change", async () => {
@@ -1008,7 +1002,6 @@ function connectSocket(slot) {
 
   ws.addEventListener("close", (event) => {
     slot.socket = null;
-    slot.transfers.closed();
     if (event.reason === "E3015") {
       slot.refusal = "[E3015] Session terminated by its owner";
       slotError(slot, "E3015", "The session was terminated by its owner.");
@@ -1139,7 +1132,7 @@ function handleServerMessage(slot, message) {
     }
     // No hello has told us a size, but the status row needs a screen to sit under.
     if (screen.cols === 0) screen.resize(80, 24);
-    applyLayout();
+    layoutSession(slot);
     return;
   }
   if (message.type === "screen") {
@@ -1147,7 +1140,7 @@ function handleServerMessage(slot, message) {
     slot.oversize = message.oversize;
     screen.resize(message.cols, message.rows);
     syncSettings();
-    applyLayout();
+    layoutSession(slot);
     return;
   }
   if (message.type === "hello") {
@@ -1159,7 +1152,7 @@ function handleServerMessage(slot, message) {
     slot.hostLocked = message.hostLocked;
     slot.role = message.role;
     syncSettings();
-    applyLayout();
+    layoutSession(slot);
     screenEl.focus();
     if (slot.id === editOnJoinId) {
       editOnJoinId = null;
@@ -1216,10 +1209,6 @@ function handleServerMessage(slot, message) {
     );
     return;
   }
-  if (message.type === "download" || message.type === "transferEnd") {
-    slot.transfers.received(message);
-    return;
-  }
   if (message.type === "userdata") {
     console.info("another tab saved", message.key);
     reloadUserData(message.key);
@@ -1229,8 +1218,8 @@ function handleServerMessage(slot, message) {
     // Even hidden, even behind a panel: the grid underneath is what showing
     // it again puts back.
     screen.applyHostPaint(message);
-    resolveDatasets(screen.datasetNames());
-    if (displayed(slot)) redraw();
+    resolveDatasets(screen.datasets);
+    redraw(slot);
     return;
   }
   if (message.type === "status") {
@@ -1248,7 +1237,7 @@ function handleServerMessage(slot, message) {
     slot.editor = message.editor;
     slot.requests = message.requests;
     slot.editRequested = message.editRequested;
-    if (displayed(slot)) redraw();
+    redraw(slot);
     // An idle session is fitted to its pane again, which it may not have been.
     if (changed && !message.connected && displayed(slot)) fitIdleSession(slot);
     if (!focused) return;
@@ -1333,21 +1322,33 @@ function pageSize() {
  * @returns {void}
  */
 function applyLayout() {
-  const page = pageSize();
-  const shares = paneShares(panes.length);
-  for (const [index, screen] of screens.entries()) {
-    const pane = panes.indexOf(index);
-    screen.canvas.hidden = pane === -1 || sessions[index] === null;
-    if (screen.canvas.hidden) continue;
-    screen.layout(
-      paneBox(shares[pane], page),
-      settings.font().family,
-      settings.values.forceMaxFontSize
-        ? settings.values.fitFontSize
-        : undefined,
-    );
-  }
+  for (const index of screens.keys()) layoutPane(index);
   drawNow();
+}
+
+/**
+ * A new size for one session moves no other pane: only its own is laid out
+ * again, and drawn at once, as laying out blanks it.
+ *
+ * @param {Session} slot
+ * @returns {void}
+ */
+function layoutSession(slot) {
+  layoutPane(slot.index);
+  if (displayed(slot)) drawPane(slot);
+}
+
+/** @param {number} index @returns {void} */
+function layoutPane(index) {
+  const screen = screens[index];
+  const pane = panes.indexOf(index);
+  screen.canvas.hidden = pane === -1 || sessions[index] === null;
+  if (screen.canvas.hidden) return;
+  screen.layout(
+    paneBox(paneShares(panes.length)[pane], pageSize()),
+    settings.font().family,
+    settings.values.forceMaxFontSize ? settings.values.fitFontSize : undefined,
+  );
 }
 
 /**
@@ -1488,15 +1489,6 @@ window.addEventListener(
   "keydown",
   (event) => {
     lone.keydown(event);
-    const picked = sessionKey(event);
-    if (picked !== null && !panels.capturing()) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.repeat) return;
-      if (picked.action === "switch") void switchTo(picked.index);
-      else void changeLayout(picked.panes);
-      return;
-    }
     const sharingCommand = commandForEvent(event, keymap.lookup());
     if (sharingCommand !== null && SHARING_COMMANDS.has(sharingCommand)) {
       const request = session.requests[0];
@@ -1610,6 +1602,16 @@ window.addEventListener(
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) panels.openChars();
+      return;
+    }
+    const sessionCommand = /^(Session|Panes)(\d)$/.exec(command ?? "");
+    if (sessionCommand !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      const number = Number(sessionCommand[2]);
+      if (sessionCommand[1] === "Session") void switchTo(number - 1);
+      else void changeLayout(number);
       return;
     }
     const wanted = command === null ? undefined : PANEL_COMMANDS[command];
@@ -1777,7 +1779,10 @@ screenEl.addEventListener(
     if (mapped.command === "OpenDataset") {
       if (panel) return;
       const screen = session.screen;
-      const at = pressedCell ?? screen.host.cursor;
+      const clicked = /** @type {KeyboardEvent & { cell?: Cell | null }} */ (
+        event
+      ).cell;
+      const at = clicked ?? screen.host.cursor;
       const name = at === null ? null : screen.datasetAt(at.row, at.col);
       if (name === null) return;
       if (inRepo(name)) openDataset(name);
@@ -1806,8 +1811,7 @@ screenEl.addEventListener(
   true,
 );
 
-/** @type {{ row: number, col: number } | null} the cell a click is a keydown for */
-let pressedCell = null;
+/** @typedef {{ row: number, col: number }} Cell */
 
 /**
  * The wheel and the mouse buttons are bound like keys: each turn or click is a
@@ -1815,7 +1819,7 @@ let pressedCell = null;
  *
  * @param {string} name a combo's key, e.g. "WheelUp" or "MiddleClick"
  * @param {MouseEvent} event
- * @param {{ row: number, col: number } | null} [cell] the one clicked
+ * @param {Cell | null} [cell] the one clicked
  * @returns {boolean} whether something took it
  */
 function pressMouseKey(name, event, cell = null) {
@@ -1828,12 +1832,9 @@ function pressMouseKey(name, event, cell = null) {
     bubbles: true,
     cancelable: true,
   });
-  pressedCell = cell;
-  try {
-    return !screenEl.dispatchEvent(keyEvent);
-  } finally {
-    pressedCell = null;
-  }
+  // The keydown handler opens the data set under a click, not under the cursor.
+  Object.assign(keyEvent, { cell });
+  return !screenEl.dispatchEvent(keyEvent);
 }
 
 screenEl.addEventListener(
@@ -2053,7 +2054,7 @@ try {
 }
 startEmbedder({
   changed: () => {
-    for (const screen of screens) resolveDatasets(screen.datasetNames());
+    for (const screen of screens) resolveDatasets(screen.datasets);
     redraw();
   },
   error: (code, message) => showError(code, message),

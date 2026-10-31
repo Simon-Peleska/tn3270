@@ -2,7 +2,6 @@ import test from "node:test";
 import { keyboardLocked } from "../public/oia.js";
 import assert from "node:assert/strict";
 import { Session } from "../server/session.js";
-import { Transfers } from "../public/transfers.js";
 import { Macros } from "../public/macros.js";
 import { RecordingHost } from "./recordinghost.js";
 import { availableParallelism } from "node:os";
@@ -129,8 +128,6 @@ function macrosFor(session, viewer) {
       session.handleClientMessage(viewer, message);
       return true;
     },
-    prepareTransfer: (step, sources) =>
-      new Transfers({ saveFile: () => {} }).prepare(step, sources),
     persist() {},
     keymap: /** @type {any} */ ({}),
   });

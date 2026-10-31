@@ -7,6 +7,8 @@
  * @typedef {Record<string, Combo[]>} Bindings
  */
 
+import { MAX_SESSIONS } from "./sessions.js";
+
 /** @type {readonly Command[]} */
 export const COMMANDS = Object.freeze([
   { id: "Enter", label: "Enter (AID)" },
@@ -61,6 +63,14 @@ export const COMMANDS = Object.freeze([
   { id: "Macros", label: "Macros panel" },
   { id: "Recorder", label: "Recorder panel" },
   { id: "Keys", label: "Keys panel" },
+  ...Array.from({ length: MAX_SESSIONS }, (_, index) => ({
+    id: `Session${index + 1}`,
+    label: `Keyboard on session ${index + 1}`,
+  })),
+  ...Array.from({ length: MAX_SESSIONS }, (_, index) => ({
+    id: `Panes${index + 1}`,
+    label: index === 0 ? "One pane" : `${index + 1} panes`,
+  })),
   ...Array.from({ length: 24 }, (_, index) => ({
     id: `PF${index + 1}`,
     label: `PF${index + 1}`,
@@ -101,6 +111,8 @@ export const CLIENT_COMMANDS = new Set([
   "Macros",
   "Recorder",
   "Keys",
+  ...Array.from({ length: MAX_SESSIONS }, (_, index) => `Session${index + 1}`),
+  ...Array.from({ length: MAX_SESSIONS }, (_, index) => `Panes${index + 1}`),
 ]);
 
 /**
@@ -224,6 +236,18 @@ export const DEFAULT_BINDINGS = Object.freeze({
   Macros: [combo("M", { ctrl: true })],
   Recorder: [combo("R", { alt: true })],
   Keys: [combo("K", { alt: true })],
+  ...Object.fromEntries(
+    Array.from({ length: MAX_SESSIONS }, (_, index) => [
+      `Session${index + 1}`,
+      [combo(String(index + 1), { ctrl: true })],
+    ]),
+  ),
+  ...Object.fromEntries(
+    Array.from({ length: MAX_SESSIONS }, (_, index) => [
+      `Panes${index + 1}`,
+      [combo(String(index + 1), { ctrl: true, shift: true })],
+    ]),
+  ),
   PA1: [combo("Insert", { alt: true })],
   PA2: [combo("Home", { alt: true })],
   PA3: [combo("PageUp", { shift: true })],
@@ -321,10 +345,13 @@ function heldModifiers(event) {
  * @returns {Combo}
  */
 function comboFromEvent(event) {
-  return combo(keyIdentity(event), {
-    shift: event.shiftKey,
-    ...heldModifiers(event),
-  });
+  const held = heldModifiers(event);
+  // Shift+2 prints " on a German board and @ on a US one, so a shortcut on
+  // the digit row goes by the digit, the same key on every layout.
+  const digit = /^Digit([0-9])$/.exec(event.code);
+  const key =
+    digit !== null && (held.ctrl || held.alt) ? digit[1] : keyIdentity(event);
+  return combo(key, { shift: event.shiftKey, ...held });
 }
 
 /**

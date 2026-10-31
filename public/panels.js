@@ -13,8 +13,6 @@ import { sizeMode } from "./settings.js";
 import { comboLabel } from "./keymap.js";
 import { settingsLayout } from "./panel-settings.js";
 import { logonLayout } from "./panel-logon.js";
-import { transferLayout } from "./panel-transfer.js";
-import { TRANSFER_WAYS } from "./transfers.js";
 import { themeLayout } from "./panel-theme.js";
 import { fontLayout } from "./panel-font.js";
 import { sizeLayout } from "./panel-size.js";
@@ -22,7 +20,6 @@ import {
   macrosLayout,
   macroEditLayout,
   macroCursorLayout,
-  macroTransferLayout,
 } from "./panel-macros.js";
 import {
   recordingsLayout,
@@ -59,10 +56,6 @@ import { charsLayout, printableCharacter } from "./panel-chars.js";
  * @property {(id: string) => boolean} ownsSession
  * @property {(id: string) => Promise<void>} terminateSession
  * @property {(user: string, password: string) => Promise<void>} logon
- * @property {(step: import('./transfers.js').TransferStep) => Promise<string>} transfer
- *   call it from the key press, for the clipboard and the file picker; resolves
- *   with the host's word on it once a download's text went where it should
- * @property {() => void} cancelTransfer
  * @property {(character: string) => void} insertCharacter
  *
  * @typedef {object} Edit an input field in place of the line's value
@@ -126,14 +119,12 @@ const LAYOUTS = {
   admin: adminLayout,
   chars: charsLayout,
   logon: logonLayout,
-  transfer: transferLayout,
 };
 
 /** @param {string} id @returns {PanelLayout} */
 function layoutFor(id) {
   if (id.startsWith("keys:")) return bindingsLayout;
   if (id.startsWith("macro-cursor:")) return macroCursorLayout;
-  if (id.startsWith("macro-transfer:")) return macroTransferLayout;
   if (id.startsWith("macro:")) return macroEditLayout;
   if (id.startsWith("recording:")) return createMacroLayout;
   return LAYOUTS[id] ?? settingsLayout;
@@ -183,60 +174,6 @@ export class Panels {
     this.pickerReturn = null;
     /** @type {string} kept for the next try, unlike the password */
     this.logonUser = "";
-    this.transferOption = "1";
-    this.transferHostFile = "";
-    // x3270's own: \e005B is the EBCDIC $, whatever the code page puts there.
-    this.transferCommand = "TSO IND\\e005BFILE";
-    this.transferring = false;
-  }
-
-  /**
-   * Runs from the Enter that asked for it: the clipboard and the file picker
-   * need the key press, so nothing is awaited before deps.transfer.
-   *
-   * @param {string} option one of TRANSFER_WAYS
-   * @param {string} hostFile
-   * @param {string} hostCommand
-   * @returns {Promise<void>}
-   */
-  async transfer(option, hostFile, hostCommand) {
-    this.transferOption = option;
-    this.transferHostFile = hostFile;
-    this.transferCommand = hostCommand;
-    const way = TRANSFER_WAYS.find((entry) => entry.option === option);
-    if (this.transferring) {
-      this.message = problem("E5047", "A transfer is already running");
-      this.deps.redraw();
-      return;
-    }
-    if (way === undefined) {
-      this.message = problem("E5051", "Type an option from 1 to 4");
-      this.deps.redraw();
-      return;
-    }
-    if (hostFile === "" || hostCommand === "") {
-      this.message = problem("E5048", "Type a data set name and a command");
-      this.deps.redraw();
-      return;
-    }
-    const step = { ...way, hostFile, hostCommand };
-    const running = this.deps.transfer(step);
-    this.transferring = true;
-    this.message = `Transferring ${hostFile}...`;
-    this.deps.redraw();
-    try {
-      this.message = await running;
-      console.info("transfer finished", step);
-    } catch (cause) {
-      console.error("[E5049] transfer failed", cause);
-      const text = cause instanceof Error ? cause.message : String(cause);
-      this.message = text.startsWith("[E")
-        ? text
-        : problem("E5049", "The transfer failed");
-    } finally {
-      this.transferring = false;
-    }
-    this.deps.redraw();
   }
 
   /**
@@ -614,41 +551,30 @@ export class Panels {
     this.push(`macro-cursor:${frame.id.slice(6)}`, index);
   }
 
-  /** @param {number} index */
-  openMacroTransfer(index) {
-    const frame = this.stack.at(-1);
-    if (frame === undefined || !frame.id.startsWith("macro:")) return;
-    this.push(`macro-transfer:${frame.id.slice(6)}`, index);
-  }
-
-  /** @param {number} row 0-based @param {number} col 0-based */
-  addMacroCursorMove(row, col) {
-    if (!this.pickingMacroCursor()) return;
-    this.addMacroStep({
-      text: "",
-      action: "MoveCursor1",
-      args: [String(row + 1), String(col + 1)],
-    });
-  }
-
   /**
-   * Inserts a step from a screen opened over the macro's editor, and goes back
-   * to the editor on it.
+   * Inserts a cursor move from the screen opened over the macro's editor, and
+   * goes back to the editor on it.
    *
-   * @param {import('./macros.js').MacroStep} step
+   * @param {number} row 0-based
+   * @param {number} col 0-based
    * @returns {void}
    */
-  addMacroStep(step) {
+  addMacroCursorMove(row, col) {
+    if (!this.pickingMacroCursor()) return;
     const frame = this.stack.at(-1);
     if (frame === undefined) return;
-    const name = frame.id.slice(frame.id.indexOf(":") + 1);
+    const name = frame.id.slice("macro-cursor:".length);
     const macro = this.deps.macros.macros.find((entry) => entry.name === name);
     if (macro === undefined) return;
     const index = Math.min(
       frame.insertAt ?? macro.steps.length,
       macro.steps.length,
     );
-    macro.steps.splice(index, 0, step);
+    macro.steps.splice(index, 0, {
+      text: "",
+      action: "MoveCursor1",
+      args: [String(row + 1), String(col + 1)],
+    });
     this.deps.macros.deps.persist(this.deps.macros.macros);
     this.back();
     const editor = this.stack.at(-1);

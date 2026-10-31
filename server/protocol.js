@@ -2,8 +2,6 @@ import { AppError, describeError } from "./errors.js";
 
 /** The most cells a 3270 buffer address reaches: x3270's ctlr.c limit. */
 export const MAX_CELLS = 16383;
-// Some 25,000 lines of 80; the WebSocket's payload limit leaves room for JSON's escapes.
-export const MAX_UPLOAD_CHARS = 2 * 1024 * 1024;
 
 /**
  * Wire format: one ordered channel of JSON messages, screen paints among them.
@@ -11,7 +9,7 @@ export const MAX_UPLOAD_CHARS = 2 * 1024 * 1024;
  * @typedef {{ type: 'action', action: string, args?: string[], repeat?: boolean }} ActionMessage
  * @typedef {{ type: 'text', value: string }} TextMessage
  * @typedef {{ type: 'paste', text: string }} PasteMessage
- * @typedef {{ type: 'macro', steps: (ActionMessage | TextMessage | PasteMessage | TransferMessage)[], repeat?: boolean }} MacroMessage
+ * @typedef {{ type: 'macro', steps: (ActionMessage | TextMessage | PasteMessage)[], repeat?: boolean }} MacroMessage
  *   played in order, as one entry in the input queue
  * @typedef {{ type: 'connect', host: string | null }} ConnectMessage
  * @typedef {{ type: 'disconnect' }} DisconnectMessage
@@ -22,9 +20,7 @@ export const MAX_UPLOAD_CHARS = 2 * 1024 * 1024;
  * @typedef {{ type: 'stopSharing' }} StopSharingMessage
  * @typedef {{ type: 'stopEditing' }} StopEditingMessage
  * @typedef {{ type: 'recorder', action: 'start' | 'stop' }} RecorderMessage
- * @typedef {{ type: 'transfer', id?: number, hostFile: string, hostCommand: string, upload?: string }} TransferMessage IND$FILE GET of a data set as text, or PUT of the upload text; the replies carry its id
- * @typedef {{ type: 'transferCancel' }} TransferCancelMessage
- * @typedef {ActionMessage | TextMessage | PasteMessage | MacroMessage | ConnectMessage | DisconnectMessage | ModelMessage | OversizeMessage | AskEditMessage | AnswerMessage | StopSharingMessage | StopEditingMessage | RecorderMessage | TransferMessage | TransferCancelMessage} ClientMessage
+ * @typedef {ActionMessage | TextMessage | PasteMessage | MacroMessage | ConnectMessage | DisconnectMessage | ModelMessage | OversizeMessage | AskEditMessage | AnswerMessage | StopSharingMessage | StopEditingMessage | RecorderMessage} ClientMessage
  *
  * @typedef {object} HelloMessage
  * @property {'hello'} type
@@ -134,15 +130,10 @@ export const MAX_UPLOAD_CHARS = 2 * 1024 * 1024;
  * @typedef {{ type: 'print', job: number, text: string }} PrintMessage
  * @typedef {{ type: 'printEnd', job: number }} PrintEndMessage
  *
- * A data set's text as IND$FILE sends it, to the viewer that asked only;
- * transferEnd closes it, or an upload, with the host's or the emulator's word on why it failed.
- * @typedef {{ type: 'download', id?: number, text: string }} DownloadMessage
- * @typedef {{ type: 'transferEnd', id?: number, hostFile: string, ok: boolean, code?: string, message: string }} TransferEndMessage
- *
  * Another tab of the same user saved this key.
  * @typedef {{ type: 'userdata', key: import('./userdata.js').UserDataKey }} UserDataMessage
  *
- * @typedef {HelloMessage | ScreenMessage | PaintMessage | StatusMessage | ErrorMessage | RecorderStepMessage | RecorderStoppedMessage | WaitingMessage | RefusedMessage | LogonMessage | UserDataMessage | PrintMessage | PrintEndMessage | DownloadMessage | TransferEndMessage} ServerMessage
+ * @typedef {HelloMessage | ScreenMessage | PaintMessage | StatusMessage | ErrorMessage | RecorderStepMessage | RecorderStoppedMessage | WaitingMessage | RefusedMessage | LogonMessage | UserDataMessage | PrintMessage | PrintEndMessage} ServerMessage
  */
 
 /**
@@ -338,12 +329,11 @@ function parseMessage(message) {
       if (
         step?.type !== "action" &&
         step?.type !== "text" &&
-        step?.type !== "paste" &&
-        step?.type !== "transfer"
+        step?.type !== "paste"
       )
         throw new AppError(
           "E4002",
-          "macro.steps must be actions, text, pastes and transfers",
+          "macro.steps must be actions, text and pastes",
         );
       return step;
     });
@@ -393,52 +383,6 @@ function parseMessage(message) {
     }
     return { type: "recorder", action };
   }
-
-  if (type === "transfer") {
-    const hostFile = message["hostFile"];
-    const hostCommand = message["hostCommand"];
-    // Typed on the host's command line, so nothing that would end it early.
-    const typeable = (
-      /** @type {unknown} */ value,
-      /** @type {number} */ max,
-    ) =>
-      typeof value === "string" &&
-      value.length <= max &&
-      !/[\x00-\x1f\x7f]/.test(value);
-    if (!typeable(hostFile, 256) || hostFile === "")
-      throw new AppError(
-        "E4002",
-        "transfer.hostFile must be 1 to 256 characters",
-      );
-    if (!typeable(hostCommand, 80) || hostCommand === "")
-      throw new AppError(
-        "E4002",
-        "transfer.hostCommand must be 1 to 80 characters",
-      );
-    const id = message["id"];
-    if (id !== undefined && !(Number.isSafeInteger(id) && Number(id) > 0))
-      throw new AppError("E4002", "transfer.id must be a positive integer");
-    const upload = message["upload"];
-    if (
-      upload !== undefined &&
-      (typeof upload !== "string" || upload.length > MAX_UPLOAD_CHARS)
-    )
-      throw new AppError(
-        "E4002",
-        `transfer.upload must be text of at most ${MAX_UPLOAD_CHARS} characters`,
-      );
-    /** @type {TransferMessage} */
-    const transfer = {
-      type: "transfer",
-      hostFile: /** @type {string} */ (hostFile),
-      hostCommand: /** @type {string} */ (hostCommand),
-    };
-    if (id !== undefined) transfer.id = /** @type {number} */ (id);
-    if (upload !== undefined) transfer.upload = upload;
-    return transfer;
-  }
-
-  if (type === "transferCancel") return { type: "transferCancel" };
 
   if (type === "model") {
     const model = message["model"];
