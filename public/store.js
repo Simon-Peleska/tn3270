@@ -57,7 +57,7 @@ let inlined = null;
 function inlinedValue(key) {
   if (inlined === null) {
     const text = document.getElementById("userdata")?.textContent;
-    if (text == null) throw new Error("[E5043] the page carries no user data");
+    if (text == null) throw new Error("[E5038] the page carries no user data");
     inlined = JSON.parse(text);
   }
   const error = inlined?.error;

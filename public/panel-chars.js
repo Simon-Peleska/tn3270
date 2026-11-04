@@ -30,13 +30,13 @@ export const charsLayout = {
       const { row, col } = panel.host.cursor;
       if (!panel.chooseCharacterAt(row, col))
         panel.message = panel.problem(
-          "E5033",
+          "E5029",
           "Choose a character or type its hex code",
         );
       return;
     }
     if (!/^[0-9a-fA-F]{2}$/.test(hex)) {
-      panel.message = panel.problem("E5034", "Enter a two-digit hex code");
+      panel.message = panel.problem("E5030", "Enter a two-digit hex code");
       return;
     }
     panel.chooseCharacterByte(Number.parseInt(hex, 16));

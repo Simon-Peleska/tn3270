@@ -2,8 +2,10 @@ import { createServer } from "node:tls";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FAKEHOST_CA, parseTrace } from "./fakehost.js";
-import { codePage, unicodeToEbcdic } from "../3270/src/charset.js";
+import { FAKEHOST_CA, parseTrace, record3270 } from "./fakehost.js";
+import { codePage, unicodeToEbcdic } from "../server/charset.js";
+import { CODE_TABLE } from "../server/ctlr.js";
+import { PA_AIDS, PF_AIDS } from "../server/kybd.js";
 
 /**
  * A fake host made from a session recording, the JSON the Recorder panel saves.
@@ -30,13 +32,12 @@ const MODELS = { "24x80": 2, "32x80": 3, "43x80": 4, "27x132": 5 };
 const AIDS = new Map([
   ["Enter", 0x7d],
   ["Clear", 0x6d],
-  ["PA1", 0x6c],
-  ["PA2", 0x6e],
-  ["PA3", 0x6b],
-  ...[
-    0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0x7a, 0x7b, 0x7c,
-    0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0x4a, 0x4b, 0x4c,
-  ].map((byte, i) => /** @type {[string, number]} */ ([`PF${i + 1}`, byte])),
+  ...PA_AIDS.map(
+    (byte, i) => /** @type {[string, number]} */ ([`PA${i + 1}`, byte]),
+  ),
+  ...PF_AIDS.map(
+    (byte, i) => /** @type {[string, number]} */ ([`PF${i + 1}`, byte]),
+  ),
 ]);
 
 const COLORS = [
@@ -58,15 +59,6 @@ const COLORS = [
   "white",
 ];
 
-/** 6-bit values as a 3270 buffer address or field attribute carries them. */
-const CODES = [
-  0x40, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0x4a, 0x4b, 0x4c,
-  0x4d, 0x4e, 0x4f, 0x50, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9,
-  0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f, 0x60, 0x61, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6,
-  0xe7, 0xe8, 0xe9, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0xf0, 0xf1, 0xf2, 0xf3,
-  0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x7f,
-];
-
 const SBA = 0x11,
   IC = 0x13,
   SA = 0x28,
@@ -74,8 +66,7 @@ const SBA = 0x11,
   EWA = 0x7e,
   WCC_RESTORE = 0xc2,
   GE = 0x08;
-const IAC = 0xff,
-  EOR = 0xef;
+const IAC = 0xff;
 
 /**
  * The screen the host showed before each AID key and the one after it. A
@@ -139,7 +130,7 @@ function screenOf(step) {
  * non-display, so what is typed into it stays unseen.
  *
  * @param {Screen} screen
- * @param {import('../3270/src/charset.js').CodePage} page
+ * @param {import('../server/charset.js').CodePage} page
  * @returns {Buffer}
  */
 export function screenRecord({ paint, hidden }, page) {
@@ -195,7 +186,7 @@ export function screenRecord({ paint, hidden }, page) {
   }
 
   /** @type {number[]} */
-  const bytes = [0, 0, 0, 0, 0, EWA, WCC_RESTORE, SBA, ...address(0, total)];
+  const bytes = [EWA, WCC_RESTORE, SBA, ...address(0, total)];
   let fieldFg = 0,
     fieldHl = 0,
     fg = 0,
@@ -211,7 +202,7 @@ export function screenRecord({ paint, hidden }, page) {
           : first.gr.includes("selectable")
             ? 0x04
             : 0;
-      const pairs = [0xc0, CODES[(isProtected ? 0x20 : 0) | intensity]];
+      const pairs = [0xc0, CODE_TABLE[(isProtected ? 0x20 : 0) | intensity]];
       if (first.fg) pairs.push(0x42, first.fg);
       if (first.hl) pairs.push(0x41, first.hl);
       bytes.push(SFE, pairs.length / 2, ...pairs);
@@ -241,8 +232,7 @@ export function screenRecord({ paint, hidden }, page) {
       IC,
     );
 
-  const escaped = bytes.flatMap((byte) => (byte === IAC ? [IAC, IAC] : byte));
-  return Buffer.from([...escaped, IAC, EOR]);
+  return record3270(bytes);
 }
 
 /**
@@ -251,7 +241,8 @@ export function screenRecord({ paint, hidden }, page) {
  * @param {number} total
  */
 function address(at, total) {
-  if (total <= 4096) return [CODES[(at >> 6) & 0x3f], CODES[at & 0x3f]];
+  if (total <= 4096)
+    return [CODE_TABLE[(at >> 6) & 0x3f], CODE_TABLE[at & 0x3f]];
   return [(at >> 8) & 0x3f, at & 0xff];
 }
 

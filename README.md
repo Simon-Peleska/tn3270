@@ -1,18 +1,18 @@
 # tn3270
 
 An IBM 3270 terminal in a browser tab. A Node server runs every session on
-node3270 (`3270/`), a port of x3270's `b3270` that runs in-process; the page draws the screen onto a canvas of its own, with no
+its own port of x3270's `b3270`, in process; the page draws the screen onto a canvas of its own, with no
 bundler and one runtime dependency. Share the URL and the other person sees the
 same screen live.
 
 ```
-browser ──WS── node (node3270) ──TN3270── mainframe
+browser ──WS── node (x3270 port) ──TN3270── mainframe
 ```
 
 ## Running it
 
 You need Node 22. `b3270` and `s3270` (from the x3270 suite) on `PATH` are
-optional: node3270's tests compare against them and skip without them. With
+optional: the emulator's tests compare against them and skip without them. With
 Nix, the flake brings all three:
 
 ```bash
@@ -37,7 +37,7 @@ npm run test:browser # optional Chromium smoke test of the real page
 npm run test:firefox # optional Firefox smoke test of the real page
 npm run typecheck    # tsc over the JSDoc types; this is the "no any" gate
 npm run fuzz -- -max_total_time=600 -fork=8 -ignore_crashes=1  # grow the corpus
-node 3270/scripts/fuzz.mjs --corpus 3270/test/fuzz-corpus     # replay it against b3270
+node scripts/fuzz.mjs --corpus test/fuzz-corpus                # replay it against b3270
 ```
 
 The optional browser smoke test needs `chromium` on `PATH` (or `CHROMIUM` set
@@ -46,14 +46,14 @@ to its executable). The Firefox one needs `firefox` and `geckodriver` on `PATH`
 `nix shell nixpkgs#firefox nixpkgs#geckodriver`.
 
 Fuzzing has two stages. `npm run fuzz` is Jazzer.js's coverage-guided fuzzing
-of host data streams through node3270 alone, in process, at a few thousand
+of host data streams through the emulator alone, in process, at a few thousand
 inputs a second; it keeps the inputs that reach new code in
-`3270/test/fuzz-corpus/` and saves crashes and hangs in
-`3270/test/fuzz-findings/`. Anything after `--` goes to libFuzzer; `-fork` with
+`test/fuzz-corpus/` and saves crashes and hangs in
+`test/fuzz-findings/`. Anything after `--` goes to libFuzzer; `-fork` with
 `-ignore_crashes=1` keeps fuzzing after a finding, which `-jobs` does not.
-`scripts/fuzz.mjs --corpus` then plays every kept input through node3270 and a
+`scripts/fuzz.mjs --corpus` then plays every kept input through the emulator and a
 real `b3270` (needs it on `PATH`) and reports where they differ. `npm test`
-replays every file in `3270/test/fuzz-findings/`, so commit a finding once it's
+replays every file in `test/fuzz-findings/`, so commit a finding once it's
 fixed.
 
 `npm test` also fuzzes macros: `test/macroreplay.test.js` types random input

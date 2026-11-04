@@ -409,35 +409,33 @@ test("an empty allowedHosts list means any host, a populated one means only thos
 });
 
 test("single sign-on is on only when asked for and with every key it needs, and says which are missing", () => {
-  const dcas = {
-    host: "zos.example.com",
-    applid: "TSO",
-    certFile: "client.crt",
-    keyFile: "client.key",
+  const passticket = { applid: "TSO", keyFile: "tso.key" };
+  const logon = {
+    readyText: "USERID",
+    doneText: "READY",
+    sso: true,
+    passticket,
   };
-  const logon = { readyText: "USERID", doneText: "READY", sso: true, dcas };
 
   const complete = validateConfig({
     security: { trustProxyHeaders: true },
     logon,
   }).logon;
   assert.equal(complete.sso, true);
-  assert.deepEqual(complete.dcas, { ...dcas, port: 8990, caFile: "" });
+  assert.deepEqual(complete.passticket, { ...passticket, type: "legacy" });
   assert.deepEqual(complete.ssoMissing, []);
 
   const partial = validateConfig({
     logon: {
       readyText: "USERID",
       sso: true,
-      dcas: { host: "zos.example.com" },
+      passticket: { keyFile: "tso.key", type: "mixed" },
     },
   }).logon;
   assert.equal(partial.sso, false);
   assert.deepEqual(partial.ssoMissing, [
     "logon.doneText",
-    "logon.dcas.applid",
-    "logon.dcas.certFile",
-    "logon.dcas.keyFile",
+    "logon.passticket.applid",
     "security.trustProxyHeaders",
   ]);
 
@@ -445,37 +443,16 @@ test("single sign-on is on only when asked for and with every key it needs, and 
     security: { trustProxyHeaders: true },
     logon: { ...logon, sso: false },
   }).logon;
-  assert.equal(switchedOff.sso, false, "a complete dcas stays unused");
+  assert.equal(switchedOff.sso, false, "a complete passticket stays unused");
   assert.deepEqual(switchedOff.ssoMissing, []);
 
   const asked = validateConfig({ logon: { sso: true } }).logon;
-  assert.ok(asked.ssoMissing.includes("logon.dcas.host"));
+  assert.ok(asked.ssoMissing.includes("logon.passticket.keyFile"));
 
   const none = validateConfig({}).logon;
   assert.equal(none.sso, false);
   assert.deepEqual(none.ssoMissing, [], "nothing set is nothing to warn about");
   assert.equal(none.readyText, "");
-});
-
-test("single sign-on with a PassTicket key needs no DCAS, only the application", () => {
-  const logon = { readyText: "USERID", doneText: "READY", sso: true };
-  const local = validateConfig({
-    security: { trustProxyHeaders: true },
-    logon: { ...logon, passticket: { applid: "TSO", keyFile: "tso.key" } },
-  }).logon;
-  assert.equal(local.sso, true);
-  assert.deepEqual(local.passticket, {
-    applid: "TSO",
-    keyFile: "tso.key",
-    type: "legacy",
-  });
-
-  const noApplid = validateConfig({
-    security: { trustProxyHeaders: true },
-    logon: { ...logon, passticket: { keyFile: "tso.key", type: "mixed" } },
-  }).logon;
-  assert.equal(noApplid.sso, false);
-  assert.deepEqual(noApplid.ssoMissing, ["logon.passticket.applid"]);
 
   assert.throws(
     () => validateConfig({ logon: { passticket: { type: "lower" } } }),

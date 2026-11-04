@@ -1,12 +1,9 @@
 // s3270's REST interface (httpd-nodes.c), one per session: /3270/rest/text, stext and json run the
 // actions in the rest of the path, /3270/rest/post runs the request body. A call answers the way
 // s3270 does, so scripts written against s3270's -httpd work unchanged.
-import {
-  ACTION_NAMES,
-  parseCommand,
-  parseJsonCommand,
-  statusString,
-} from "../3270/src/index.js";
+import { parseCommand, parseJsonCommand } from "./command.js";
+import { ACTION_NAMES } from "./emulator.js";
+import { statusString } from "./read.js";
 import { AppError } from "./errors.js";
 import { logger } from "./log.js";
 
@@ -41,7 +38,7 @@ export async function answerRest(res, session, path, request) {
   // Reading counts too: a REST GET can type as well as a post can.
   if (session.remoteUser !== "" && request.user !== session.remoteUser)
     throw new AppError(
-      "E7013",
+      "E7009",
       `${request.user || "no user"} on ${session.remoteUser}'s session`,
     );
   const slash = path.indexOf("/");
@@ -56,14 +53,14 @@ export async function answerRest(res, session, path, request) {
     try {
       command = slash === -1 ? "" : decodeURIComponent(path.slice(slash + 1));
     } catch (cause) {
-      throw new AppError("E7009", path, cause);
+      throw new AppError("E7005", path, cause);
     }
     parsed =
       command === ""
         ? { actions: [], error: "Missing 3270 action." }
         : parseCommand(command);
   } else if (path === "post") {
-    if (request.method !== "POST") throw new AppError("E7006", request.method);
+    if (request.method !== "POST") throw new AppError("E7002", request.method);
     if (request.contentType === "text/plain") {
       format = "stext";
       parsed = parseCommand(request.body);
@@ -73,15 +70,15 @@ export async function answerRest(res, session, path, request) {
         request.body === ""
           ? { actions: [], error: null }
           : parseJsonCommand(request.body);
-    } else throw new AppError("E7007", request.contentType || "none");
-  } else throw new AppError("E7005", path);
+    } else throw new AppError("E7003", request.contentType || "none");
+  } else throw new AppError("E7001", path);
 
   // A name the emulator does not know is left to it, to answer as s3270 does.
   const refused = parsed.actions.find(({ action }) => {
     const name = ACTION_NAMES.get(action.toLowerCase());
     return name !== undefined && !REST_ACTIONS.has(name);
   });
-  if (refused) throw new AppError("E7012", refused.action);
+  if (refused) throw new AppError("E7008", refused.action);
 
   log.info("REST call", {
     session: session.id,
@@ -89,26 +86,29 @@ export async function answerRest(res, session, path, request) {
     // Only the names: a String() can carry a password.
     actions: parsed.actions.map(({ action }) => action).join(" "),
   });
-  /** @type {{ success: boolean, text: string[], err: boolean[], time: number }} */
-  let result = { success: true, text: [], err: [], time: 0 };
+  /** @type {Awaited<ReturnType<import('./emulator.js').Emulator['run']>>} */
+  let result = { success: true, text: [], codes: [], time: 0 };
   if (parsed.actions.length > 0) {
     try {
       result = await session.runInTurn(parsed.actions);
     } catch (cause) {
-      throw new AppError("E7010", session.id, cause);
+      throw new AppError("E7006", session.id, cause);
     }
   }
   const text = [...result.text];
-  const err = [...result.err];
+  const codes = [...result.codes];
   let success = result.success;
   if (success && parsed.error !== null) {
     text.push(parsed.error);
-    err.push(true);
+    codes.push("E7010");
     success = false;
   }
+  // s3270 marks its error lines with a flag, not a code.
+  const err = codes.map((code) => code !== null);
   if (!success)
-    log.warn("E7008 REST call failed", {
+    log.warn("E7004 REST call failed", {
       session: session.id,
+      code: codes.find((code) => code !== null) ?? "",
       error: text.filter((_, i) => err[i]).join(" "),
     });
 

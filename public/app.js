@@ -676,7 +676,7 @@ const settings = new Settings((values) => {
 
 const keymap = new Keymap((bindings) => {
   saveKeymap(bindings).catch((cause) => {
-    showError("E5011", "The keymap could not be saved on the server.", cause);
+    showError("E5008", "The keymap could not be saved on the server.", cause);
   });
 });
 
@@ -684,7 +684,7 @@ const macros = new Macros({
   dispatch: (message) => sendUnrecorded(message),
   persist: (values) => {
     saveMacros(values).catch((cause) => {
-      showError("E5009", "Macros could not be saved on the server.", cause);
+      showError("E5007", "Macros could not be saved on the server.", cause);
     });
   },
   keymap,
@@ -695,7 +695,7 @@ const recorder = new Recorder({
   exportFile: downloadFile,
   persist: (values) => {
     saveRecordings(values).catch((cause) => {
-      showError("E5028", "Recordings could not be saved on the server.", cause);
+      showError("E5024", "Recordings could not be saved on the server.", cause);
     });
   },
 });
@@ -768,7 +768,7 @@ importInput.addEventListener("change", async () => {
   try {
     content = await file.text();
   } catch (cause) {
-    showError("E5031", "The recording file could not be read.", cause);
+    showError("E5027", "The recording file could not be read.", cause);
     screenEl.focus();
     return;
   }
@@ -779,7 +779,7 @@ importInput.addEventListener("change", async () => {
     screenEl.focus();
   } catch (cause) {
     showError(
-      "E5030",
+      "E5026",
       `The recording could not be imported: ${String(cause)}`,
       cause,
     );
@@ -988,7 +988,7 @@ function connectSocket(slot) {
     } catch (cause) {
       slotError(
         slot,
-        "E5037",
+        "E5033",
         "The server sent a message this page could not read.",
         cause,
       );
@@ -1002,9 +1002,9 @@ function connectSocket(slot) {
 
   ws.addEventListener("close", (event) => {
     slot.socket = null;
-    if (event.reason === "E3015") {
-      slot.refusal = "[E3015] Session terminated by its owner";
-      slotError(slot, "E3015", "The session was terminated by its owner.");
+    if (event.reason === "E3014") {
+      slot.refusal = "[E3014] Session terminated by its owner";
+      slotError(slot, "E3014", "The session was terminated by its owner.");
       return;
     }
     if (event.reason === "E3001") {
@@ -1019,10 +1019,10 @@ function connectSocket(slot) {
     slot.connected = false;
     syncSettings();
     redraw();
-    if (event.reason === "E6010")
+    if (event.reason === "E6007")
       slotError(
         slot,
-        "E6010",
+        "E6007",
         "This viewer fell behind the screen; reconnecting.",
       );
     else slotError(slot, "E5002", "Connection to server lost. Reconnecting...");
@@ -1089,7 +1089,7 @@ async function startFreshSession(slot) {
     else
       slotError(
         slot,
-        "E5014",
+        "E5010",
         `The session could not be restarted: ${String(cause)}`,
         cause,
       );
@@ -1281,7 +1281,7 @@ async function reloadUserData(key) {
     value = await reload(key);
   } catch (cause) {
     showError(
-      "E5046",
+      "E5041",
       `What another tab saved could not be read: ${String(cause)}`,
       cause,
     );
@@ -1418,7 +1418,7 @@ async function switchTo(index) {
     focusSlot(index);
   } catch (cause) {
     showError(
-      "E5059",
+      "E5042",
       `Another terminal session could not be opened: ${String(cause)}`,
       cause,
     );
@@ -1452,7 +1452,7 @@ async function changeLayout(count) {
     screenEl.focus();
   } catch (cause) {
     showError(
-      "E5060",
+      "E5043",
       `The sessions for that layout could not be opened: ${String(cause)}`,
       cause,
     );
@@ -1712,7 +1712,7 @@ screenEl.addEventListener(
         recording === undefined ||
         !macros.playRecording(recording, event.repeat)
       )
-        showError("E5040", "There is no saved recording to repeat.");
+        showError("E5036", "There is no saved recording to repeat.");
       return;
     }
 
@@ -2007,14 +2007,14 @@ else
 if (savedMacros.status === "fulfilled") macros.load(savedMacros.value);
 else
   showError(
-    "E5008",
+    "E5006",
     `Saved macros could not be read: ${String(savedMacros.reason)}`,
     savedMacros.reason,
   );
 if (savedKeymap.status === "fulfilled") keymap.setBindings(savedKeymap.value);
 else
   showError(
-    "E5013",
+    "E5009",
     `Saved keymap could not be read; using the defaults: ${String(savedKeymap.reason)}`,
     savedKeymap.reason,
   );
@@ -2022,7 +2022,7 @@ loadRecordings().then(
   (value) => recorder.load(value),
   (reason) =>
     showError(
-      "E5029",
+      "E5025",
       `Saved recordings could not be read: ${String(reason)}`,
       reason,
     ),
@@ -2099,7 +2099,7 @@ if (joining.length === 0) {
   } catch (cause) {
     startupFailed = true;
     console.error(
-      "[E5038] The first terminal session could not be opened",
+      "[E5034] The first terminal session could not be opened",
       cause,
     );
   }
@@ -2108,7 +2108,7 @@ if (startupFailed) {
   screenEl.style.color = "#ffd9d9";
   screenEl.style.padding = "1rem";
   screenEl.textContent =
-    "[E5038] The first terminal session could not be opened. Reload to try again.";
+    "[E5034] The first terminal session could not be opened. Reload to try again.";
 } else {
   const first = sessions.findIndex((slot) => slot !== null);
   session = /** @type {Session} */ (sessions[first]);

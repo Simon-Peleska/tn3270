@@ -1,5 +1,5 @@
 // Load test of the whole server: browsers as the real one talks to it, over HTTP and websockets,
-// against fake hosts (3270/test/loadhost.js). Each user types and presses PF3 over and over; an
+// against fake hosts (test/loadhost.js). Each user types and presses PF3 over and over; an
 // operation ends with the paint of the host's answer.
 //   node scripts/load.mjs [--sessions 1000] [--seconds 15] [--hosts 4] [--clients 8] [--think 0]
 // --clients is how many processes play the browsers,
@@ -48,7 +48,7 @@ async function main() {
 
   const hosts = await Promise.all(
     Array.from({ length: Number(values.hosts) }, async () => {
-      const child = fork(new URL("../3270/test/loadhost.js", import.meta.url));
+      const child = fork(new URL("../test/loadhost.js", import.meta.url));
       const port = await new Promise((resolve) =>
         child.once("message", resolve),
       );

@@ -155,7 +155,7 @@ export function resolveDatasets(cells) {
       }
       if (answer.error !== undefined) {
         error(
-          "E5063",
+          "E5046",
           `The editor could not look up the data sets on the screen: [${answer.error.code}] ${answer.error.message}`,
         );
         return;
@@ -181,12 +181,12 @@ export function openDataset(name) {
   request("openDataset", { name }, OPEN_TIMEOUT_MS).then((answer) => {
     if (answer === null)
       error(
-        "E5062",
+        "E5045",
         `The editor did not answer in time when asked to open ${name}`,
       );
     else if (answer.error !== undefined)
       error(
-        "E5061",
+        "E5044",
         `${name} could not be opened in the editor: [${answer.error.code}] ${answer.error.message}`,
       );
   });
@@ -209,7 +209,7 @@ async function runRest(id, actions) {
   };
   const sessionId = controlledSession();
   if (sessionId === null) {
-    fail("E5064", "The editor may only type on a session this page controls");
+    fail("E5047", "The editor may only type on a session this page controls");
     return;
   }
   // Names only: a String's text can be a password.
@@ -231,7 +231,7 @@ async function runRest(id, actions) {
     );
     body = await response.json();
   } catch (cause) {
-    fail("E5065", `The editor's actions did not reach the server: ${cause}`);
+    fail("E5048", `The editor's actions did not reach the server: ${cause}`);
     return;
   }
   // s3270 answers a failing action with 400 and says which in the body.
@@ -240,7 +240,7 @@ async function runRest(id, actions) {
     return;
   }
   fail(
-    body?.code ?? "E5065",
+    body?.code ?? "E5048",
     body?.message ?? `The server answered ${response.status}`,
   );
 }

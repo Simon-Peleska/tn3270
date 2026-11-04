@@ -77,7 +77,7 @@ export const themeLayout = {
     if (values.background === undefined) return;
     const answer = values.background.trim().toUpperCase();
     if (answer !== "Y" && answer !== "N") {
-      panel.message = panel.problem("E5021", "Field background must be Y or N");
+      panel.message = panel.problem("E5017", "Field background must be Y or N");
       return;
     }
     const enabled = answer === "Y";

@@ -69,11 +69,11 @@ test("session termination preserves an owner-only error from the server", async 
   });
   globalThis.fetch = async () =>
     Response.json(
-      { code: "E3014", message: "Only the session owner may terminate it" },
+      { code: "E3013", message: "Only the session owner may terminate it" },
       { status: 403 },
     );
   await assert.rejects(
     terminateSession("session", "guest-pass"),
-    /\[E3014\] Only the session owner may terminate it/,
+    /\[E3013\] Only the session owner may terminate it/,
   );
 });

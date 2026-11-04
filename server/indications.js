@@ -4,9 +4,6 @@
  * @typedef {object} ScreenIndication
  * @property {number[]} [rows] 1-based, the ones that changed
  *
- * @typedef {object} ScreenModeIndication
- * @property {number} model
- *
  * @typedef {object} OiaIndication
  * @property {string} field
  * @property {string | boolean | number} [value]
@@ -20,6 +17,7 @@
  * @property {string} [type]
  * @property {string} [text]
  * @property {string} [error]
+ * @property {import('./errors.js').ErrorCode} code the emulator's; b3270 has none
  *
  * @typedef {object} UiErrorIndication
  * @property {boolean} [fatal]

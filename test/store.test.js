@@ -187,7 +187,7 @@ test("a page without the user data in it is reported with its own code", async (
   pageWith(t, undefined);
   const store = await freshStore("no-page-data");
 
-  await assert.rejects(store.loadSettings(), /\[E5043\]/);
+  await assert.rejects(store.loadSettings(), /\[E5038\]/);
 });
 
 test("recordings that could not be read report the server's code", async (t) => {

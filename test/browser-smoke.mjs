@@ -10,7 +10,7 @@ import { WebSocket } from "../vendor/ws.mjs";
 import { FakeHost, sharedPort } from "./fakehost.js";
 import { freePort, testConfig, waitUntil } from "./helpers.js";
 
-const PRINTER_TRACE = "3270/test/fixtures/printer/smoke.trc";
+const PRINTER_TRACE = "test/traces/printer/smoke.trc";
 
 async function stopProcess(child) {
   if (child.exitCode !== null || child.signalCode !== null) return;
@@ -944,7 +944,7 @@ test("the owner can kill their session from the Sessions panel", async (t) => {
       "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
   });
 
-  const terminated = browser.consoleMessage("[E3015]");
+  const terminated = browser.consoleMessage("[E3014]");
   await browser.key("Tab", "Tab", { windowsVirtualKeyCode: 9 });
   await browser.key("k", "KeyK", {
     text: "k",
@@ -1168,7 +1168,7 @@ test("Shift+click opens a data set in the editor the page is framed in", async (
   await shiftClick(23, 12);
   assert.equal(await opened, "open USER.PLI.SOURCE(PGM1)");
 
-  const failed = browser.consoleMessage("E5061");
+  const failed = browser.consoleMessage("E5044");
   await shiftClick(24, 12);
   assert.match(await failed, /USER\.PLI\.SOURCE\(PGM2\).*TERM005E/);
 
@@ -1207,7 +1207,7 @@ test("the editor types and reads the screen through the page's REST", async (t) 
   assert.ok(screen.result.result.some((line) => line.includes("HELLO")));
 
   const refused = await rest(3, [{ action: "Connect", args: ["elsewhere"] }]);
-  assert.equal(refused.error.code, "E7012");
+  assert.equal(refused.error.code, "E7008");
   assert.deepEqual(browser.exceptions, []);
 });
 
@@ -1285,7 +1285,7 @@ test("a print job from the host downloads as a UTF-8 text file", async (t) => {
   );
   assert.equal(
     await readFile(join(downloads, file), "utf8"),
-    readFileSync("3270/test/fixtures/printer/smoke.out", "latin1"),
+    readFileSync("test/traces/printer/smoke.out", "latin1"),
   );
   assert.deepEqual(browser.exceptions, []);
 });

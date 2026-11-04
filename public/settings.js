@@ -122,7 +122,7 @@ export function modeOversize(mode) {
  * @param {string} oversize `<cols>x<rows>`, not '' and not the dynamic one
  * @returns {string} rows first, the way a screen model is named
  */
-export function describeFit(oversize) {
+function describeFit(oversize) {
   const [cols, rows] = oversize.split("x");
   return `Fit to window - ${rows}x${cols}`;
 }

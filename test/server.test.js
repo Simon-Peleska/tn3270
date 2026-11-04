@@ -458,7 +458,7 @@ test("a session starts at the size it is asked for", async (t) => {
   for (const bad of [{ model: 9 }, { oversize: "huge" }, [2]]) {
     const refused = await create(bad);
     assert.equal(refused.status, 400, JSON.stringify(bad));
-    assert.equal((await refused.json()).code, "E3017");
+    assert.equal((await refused.json()).code, "E3015");
   }
 });
 
@@ -625,7 +625,7 @@ test("only a session owner can terminate it", async (t) => {
     });
     const body = await response.json();
     assert.equal(response.status, 403);
-    assert.equal(body.code, "E3014");
+    assert.equal(body.code, "E3013");
   }
   let listed = await (await fetch(`${base}/api/sessions`)).json();
   assert.ok(
@@ -642,7 +642,7 @@ test("only a session owner can terminate it", async (t) => {
   assert.equal(response.status, 204);
   const [code, reason] = await closed;
   assert.equal(code, 4001);
-  assert.equal(String(reason), "E3015");
+  assert.equal(String(reason), "E3014");
   listed = await (await fetch(`${base}/api/sessions`)).json();
   assert.equal(
     listed.sessions.some(
@@ -694,10 +694,10 @@ test("the owner logs on by hand through the logon endpoint, and the password is 
 
   let response = await post("not-the-owner", '{"user":"SIMON","password":"x"}');
   assert.equal(response.status, 403);
-  assert.equal((await response.json()).code, "E3019");
+  assert.equal((await response.json()).code, "E3017");
   response = await post(ownerPass, '{"user":"SIMON"}');
   assert.equal(response.status, 400);
-  assert.equal((await response.json()).code, "E3025");
+  assert.equal((await response.json()).code, "E3023");
 
   const logon = post(ownerPass, '{"user":"SIMON","password":"hunter2"}');
   // "SIMON" and "hunter2" in EBCDIC.

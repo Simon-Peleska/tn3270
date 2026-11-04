@@ -230,7 +230,7 @@ test("a cursor off the end of the screen is clamped onto it", async (t) => {
   await settle(fixture.session);
 
   // Left behind by a screen that shrank under it.
-  screen.emulator.savedBaddr = (screen.rows + 5) * screen.cols + 3;
+  screen.emulator.s.savedBaddr = (screen.rows + 5) * screen.cols + 3;
 
   assert.deepEqual(fullPaint(screen).cursor, {
     row: screen.rows - 1,

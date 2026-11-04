@@ -196,7 +196,7 @@ export class Panels {
   async logon(user, password) {
     this.logonUser = user;
     if (user === "" || password === "") {
-      this.message = problem("E5045", "Type a user name and a password");
+      this.message = problem("E5040", "Type a user name and a password");
       this.deps.redraw();
       return;
     }
@@ -207,11 +207,11 @@ export class Panels {
       console.info("logon by hand finished", { user });
       if (this.stack.at(-1)?.id === "logon") this.close();
     } catch (cause) {
-      console.error("[E5044] logon failed", cause);
+      console.error("[E5039] logon failed", cause);
       const text = cause instanceof Error ? cause.message : String(cause);
       this.message = text.startsWith("[E")
         ? text
-        : problem("E5044", "The logon could not be sent to the server");
+        : problem("E5039", "The logon could not be sent to the server");
       this.deps.redraw();
     }
   }
@@ -306,8 +306,8 @@ export class Panels {
     try {
       this.adminSessions = await this.deps.listSessions();
     } catch (cause) {
-      console.error("[E5032] session list failed", cause);
-      this.message = problem("E5032", "Open sessions could not be loaded");
+      console.error("[E5028] session list failed", cause);
+      this.message = problem("E5028", "Open sessions could not be loaded");
     } finally {
       this.adminLoading = false;
       this.deps.redraw();
@@ -321,8 +321,8 @@ export class Panels {
       this.message = `Session ${id.slice(0, 8)} terminated`;
       await this.refreshAdmin();
     } catch (cause) {
-      console.error("[E5039] session termination failed", cause);
-      this.message = problem("E5039", "The session could not be terminated");
+      console.error("[E5035] session termination failed", cause);
+      this.message = problem("E5035", "The session could not be terminated");
       this.deps.redraw();
     }
   }
@@ -403,7 +403,7 @@ export class Panels {
     const character = printableCharacter(this.deps.chart(), byte);
     if (character === null) {
       this.message = problem(
-        "E5035",
+        "E5031",
         "That byte has no printable character on this code page",
       );
       this.deps.redraw();
@@ -806,7 +806,7 @@ export class Panels {
    */
   connect(host) {
     if (host === "") {
-      this.message = problem("E5019", "Type a host as name:port first");
+      this.message = problem("E5015", "Type a host as name:port first");
       return false;
     }
     this.deps.connect(host);
@@ -950,7 +950,7 @@ export class Panels {
           : undefined;
       if (run === undefined) {
         this.message = problem(
-          "E5016",
+          "E5012",
           `${letter.toUpperCase()} does nothing on ${item.label || item.value || "this line"}`,
         );
         continue;
@@ -983,6 +983,6 @@ export class Panels {
       this.show([{ id: "menu", top: 0 }]);
       return;
     }
-    this.message = problem("E5015", `${command} is not a command here`);
+    this.message = problem("E5011", `${command} is not a command here`);
   }
 }

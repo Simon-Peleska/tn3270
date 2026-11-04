@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { MODEL_SIZES, Session as Emulator } from "../3270/src/index.js";
+import { Emulator, MODEL_SIZES, NOT_CONNECTED } from "./emulator.js";
 import { editableSnapshot, changedRuns } from "./history.js";
 import { ScreenModel } from "./screen.js";
-import { OiaModel } from "./oia.js";
+import { CSTATE_NAMES } from "./ui.js";
 import { fullPaint, paintDelta } from "./paint.js";
 import { pasteSegments } from "../public/paste.js";
 import { AppError, describeError } from "./errors.js";
 import { MAX_CELLS, isHostAllowed } from "./protocol.js";
 import { logger, logsDebug } from "./log.js";
-import { requestPassTicket } from "./dcas.js";
 import { makePassTicket } from "./passticket.js";
 
 /**
@@ -122,10 +121,9 @@ export class Session {
     this.config = config;
     this.log = logger("session", { session: this.id });
 
-    /** @type {OiaModel} */
-    this.oia = new OiaModel();
-    /** @type {number} the emulator confirms this in screen-mode. */
-    this.model = size.model ?? config.emulator.model;
+    /** @type {boolean} As the last connection report said, to see a new connection arrive. */
+    this.reportedConnected = false;
+    const model = size.model ?? config.emulator.model;
     /** @type {Set<Viewer>} */
     this.viewers = new Set();
 
@@ -144,12 +142,10 @@ export class Session {
     /** @type {string} `<cols>x<rows>`, or '' for the model's own size. */
     this.oversize =
       size.oversize ?? String(config.emulator.settings["oversize"] ?? "");
-    if (!oversizeFits(this.oversize, this.model)) this.oversize = "";
+    if (!oversizeFits(this.oversize, model)) this.oversize = "";
     /** @type {boolean} Whether an oversize is waiting for the connection to go
      * away. The size itself is already in `oversize`. */
     this.pendingOversize = false;
-    /** @type {string} What the emulator was told, not always what was asked for. */
-    this.emulatorOversize = this.oversize;
 
     /** @type {boolean} */
     this.flushScheduled = false;
@@ -164,8 +160,8 @@ export class Session {
     /** @type {{ steps: import('./protocol.js').RecorderStep[] } | null} */
     this.recording = null;
 
-    /** @type {boolean} Viewers see nothing of the host while this is set. */
-    this.loggingOn = false;
+    /** @type {Promise<void> | null} Set while a logon runs: viewers see nothing of the host, and REST calls wait for it. */
+    this.logonEnded = null;
     /** @type {{ text: string, settle: (err: AppError | null) => void } | null} */
     this.screenWait = null;
     /** @type {{ code: string, message: string } | null} Why single sign-on
@@ -191,13 +187,13 @@ export class Session {
 
     const options = {
       ...config.emulator.settings,
-      model: String(this.model),
+      model: String(model),
       oversize: this.oversize,
     };
     this.log.info("starting emulator", { options: JSON.stringify(options) });
     this.emulator = new Emulator(options, this.log);
     /** @type {ScreenModel} */
-    this.screen = new ScreenModel(this.emulator.s);
+    this.screen = new ScreenModel(this.emulator);
     /** @type {string} */
     this.codePage = this.emulator.s.codePage.name;
     /** @type {string} */
@@ -224,7 +220,7 @@ export class Session {
       this.printJob++;
     });
     this.emulator.on("print-error", (/** @type {Error} */ err) => {
-      this.reportError(new AppError("E2008", err.message, err));
+      this.reportError(err);
     });
 
     // Last, as the emulator's initialize block arrives right away.
@@ -244,16 +240,17 @@ export class Session {
     if (logsDebug())
       this.log.debug("run", { actions: JSON.stringify(actions) });
     try {
-      const { success, text } = await this.emulator.run(actions);
+      const { success, text, codes } = await this.emulator.run(actions);
       if (success) return;
-      this.log.warn("action failed", { text: text.join(" ") });
+      const code = codes.find((c) => c !== null) ?? "E2002";
+      this.log.warn("action failed", { code, text: text.join(" ") });
       this.sendToAll({
         type: "error",
-        code: "E2005",
+        code,
         message: text.join(" ") || "action failed",
       });
     } catch (cause) {
-      this.reportError(new AppError("E2005", JSON.stringify(actions), cause));
+      this.reportError(new AppError("E2002", JSON.stringify(actions), cause));
     }
   }
 
@@ -295,9 +292,9 @@ export class Session {
    * @returns {void}
    */
   setModel(model) {
-    if (model === this.model) return;
+    if (model === this.emulator.s.model) return;
 
-    if (this.oia.connectionState !== "not-connected") {
+    if (this.emulator.s.ui.oldCstate !== NOT_CONNECTED) {
       this.log.info("restarting the connection to change the model", {
         model,
         host: this.lastHost ?? "",
@@ -307,8 +304,8 @@ export class Session {
       return;
     }
 
-    this.log.info("changing model", { model, from: this.model });
-    this.runActions(this.sizeActions(model));
+    this.log.info("changing model", { model, from: this.emulator.s.model });
+    this.resize(model);
   }
 
   /**
@@ -326,38 +323,38 @@ export class Session {
     });
     this.oversize = value;
 
-    if (this.oia.connectionState !== "not-connected") {
+    if (this.emulator.s.ui.oldCstate !== NOT_CONNECTED) {
       this.pendingOversize = true;
       this.runActions([{ action: "Disconnect" }]);
       return;
     }
 
-    this.runActions(this.sizeActions(this.model));
+    this.resize(this.emulator.s.model);
   }
 
   /**
-   * Model and oversize go in one `Set()`: an oversize is only legal against the
-   * model it was measured for. Clearing it asks for the model's own size because
-   * the emulator, like b3270, drops the resource without resizing the screen.
+   * Model and oversize change together: an oversize is only legal against the
+   * model it was measured for, so one the model cannot hold is dropped.
    *
    * @param {number} model
-   * @returns {Array<{ action: string, args?: string[] }>}
+   * @returns {Promise<boolean>} whether the emulator took the size
    */
-  sizeActions(model) {
-    let oversize = this.oversize;
-    if (!oversizeFits(oversize, model)) {
-      const [rows, cols] = modelSize(model);
-      oversize = this.emulatorOversize === "" ? "" : `${cols}x${rows}`;
-      this.oversize = "";
+  async resize(model) {
+    if (!oversizeFits(this.oversize, model)) this.oversize = "";
+    try {
+      const { success, text } = await this.emulator.setSize(
+        /** @type {2 | 3 | 4 | 5} */ (model),
+        this.oversize,
+      );
+      if (!success)
+        this.reportError(
+          new AppError("E2003", `model ${model}: ${text.join(" ")}`),
+        );
+      return success;
+    } catch (cause) {
+      this.reportError(new AppError("E2003", `model ${model}`, cause));
+      return false;
     }
-
-    /** @type {string[]} */
-    const args = [];
-    if (model !== this.model) args.push("model", String(model));
-    if (oversize !== this.emulatorOversize) args.push("oversize", oversize);
-    this.emulatorOversize = oversize;
-
-    return args.length > 0 ? [{ action: "Set", args }] : [];
   }
 
   /**
@@ -380,26 +377,17 @@ export class Session {
       return;
     }
     if (kind === "screen-mode") {
-      const mode =
-        /** @type {import('./indications.js').ScreenModeIndication} */ (body);
-      this.model = mode.model;
       this.screen.markAllDirty();
       this.scheduleFlush();
       return;
     }
     if (kind === "oia") {
-      const { insert, lock, typeahead } = this.oia;
-      this.oia.applyOia(
-        /** @type {import('./indications.js').OiaIndication} */ (body),
-      );
+      const { field } =
+        /** @type {import('./indications.js').OiaIndication} */ (body);
       // None of these reach a browser any other way: the lock is what macro
       // playback waits on, and insert mode shows only as a cursor shape.
       // Sent with the next paint, so the two go out as one frame.
-      if (
-        this.oia.insert !== insert ||
-        this.oia.lock !== lock ||
-        this.oia.typeahead !== typeahead
-      )
+      if (field === "lock" || field === "insert" || field === "typeahead")
         this.statusStale = true;
       this.scheduleFlush();
       return;
@@ -411,21 +399,21 @@ export class Session {
         state: connection.state,
         host: connection.host ?? "",
       });
-      const wasConnected = this.oia.connected;
-      this.oia.applyConnection(connection);
+      const wasConnected = this.reportedConnected;
+      this.reportedConnected = connection.state.startsWith("connected");
       this.broadcastStatus();
       this.scheduleFlush();
-      if (!this.oia.connected)
+      if (!this.reportedConnected)
         this.screenWait?.settle(
-          new AppError("E3022", "the connection dropped"),
+          new AppError("E3020", "the connection dropped"),
         );
-      if (!wasConnected && this.oia.connected && this.config.logon.sso)
+      if (!wasConnected && this.reportedConnected && this.config.logon.sso)
         this.signOn();
       if (
         connection.state === "not-connected" &&
         (this.pendingModel !== null || this.pendingOversize)
       ) {
-        const model = this.pendingModel ?? this.model;
+        const model = this.pendingModel ?? this.emulator.s.model;
         this.log.info("applying the screen size the restart was for", {
           model,
           oversize: this.oversize,
@@ -433,13 +421,12 @@ export class Session {
         });
         this.pendingModel = null;
         this.pendingOversize = false;
-        const actions = this.sizeActions(model);
-        if (this.lastHost !== null)
-          actions.push({
-            action: "Open",
-            args: [this.openTarget(this.lastHost)],
-          });
-        this.runActions(actions);
+        this.resize(model).then((resized) => {
+          if (resized && this.lastHost !== null)
+            this.runActions([
+              { action: "Open", args: [this.openTarget(this.lastHost)] },
+            ]);
+        });
       }
       return;
     }
@@ -448,14 +435,19 @@ export class Session {
         body
       );
       const text = popup.text ?? popup.error ?? "";
-      this.log.warn("popup from emulator", { type: popup.type ?? "", text });
-      this.sendToAll({ type: "error", code: "E2004", message: text });
+      const code = popup.code;
+      this.log.warn("popup from emulator", {
+        code,
+        type: popup.type ?? "",
+        text,
+      });
+      this.sendToAll({ type: "error", code, message: text });
       return;
     }
     if (kind === "ui-error") {
       const uiError =
         /** @type {import('./indications.js').UiErrorIndication} */ (body);
-      this.reportError(new AppError("E2004", uiError.text ?? "protocol error"));
+      this.reportError(new AppError("E2001", uiError.text ?? "protocol error"));
     }
   }
 
@@ -481,7 +473,7 @@ export class Session {
 
     if (this.statusStale) this.broadcastStatus();
 
-    if (this.loggingOn) {
+    if (this.logonEnded !== null) {
       this.checkScreenWait();
       return;
     }
@@ -651,10 +643,11 @@ export class Session {
    */
   pushRecorderStep(step) {
     if (this.recording === null) return;
+    const { row, col } = this.screen.cursor;
     const recorded = {
       ...step,
       paint: fullPaint(this.screen),
-      cursor: { row: this.screen.cursor.row, col: this.screen.cursor.col },
+      cursor: { row, col },
     };
     const hidden = this.screen.hiddenRuns();
     if (hidden.length > 0) recorded.hidden = hidden;
@@ -685,22 +678,18 @@ export class Session {
 
   /**
    * Single sign-on, as the user the proxy named, with a PassTicket made here
-   * from the application's key when there is one, and from DCAS otherwise.
+   * from the application's key.
    * Any failure hands the owner the logon dialog instead.
    *
    * @returns {Promise<void>}
    */
   async signOn() {
-    const { dcas, passticket, timeoutMs } = this.config.logon;
+    const { passticket } = this.config.logon;
     // RACF user IDs are upper case, and the PassTicket is made for exactly that.
     const user = this.remoteUser.toUpperCase();
     try {
-      if (user === "") throw new AppError("E3023", this.id);
-      await this.logon(user, () =>
-        passticket.keyFile !== ""
-          ? makePassTicket(passticket, user)
-          : requestPassTicket(dcas, user, timeoutMs),
-      );
+      if (user === "") throw new AppError("E3021", this.id);
+      await this.logon(user, () => makePassTicket(passticket, user));
       this.logonFailure = null;
     } catch (err) {
       this.log.error(err, { user });
@@ -722,7 +711,7 @@ export class Session {
    * @returns {Promise<void>}
    */
   async logonByHand(pass, user, password) {
-    if (pass !== this.ownerPass) throw new AppError("E3019", this.id);
+    if (pass !== this.ownerPass) throw new AppError("E3017", this.id);
     await this.logon(user, async () => password);
     this.logonFailure = null;
   }
@@ -740,17 +729,21 @@ export class Session {
    */
   async logon(user, password) {
     const { readyText, doneText } = this.config.logon;
-    if (readyText === "" || doneText === "") throw new AppError("E3024");
-    if (this.loggingOn) throw new AppError("E3026", this.id);
-    this.loggingOn = true;
+    if (readyText === "" || doneText === "") throw new AppError("E3022");
+    if (this.logonEnded !== null) throw new AppError("E3024", this.id);
+    /** @type {PromiseWithResolvers<void>} */
+    const ended = Promise.withResolvers();
+    this.logonEnded = ended.promise;
+    // The logon holds the input turn, so a REST call cannot type into it or see the password in Query(Tasks).
+    this.input = ended.promise;
     this.log.info("logon starts", { user });
     try {
-      await this.waitForScreen(readyText, "E3020");
+      await this.waitForScreen(readyText, "E3018");
       const secret = await password();
       this.log.info("logon typing", { user });
       // The run settles only once the host unlocks the keyboard after the
       // Enter, so the wait for the next screen, and its timeout, start first.
-      const landed = this.waitForScreen(doneText, "E3021");
+      const landed = this.waitForScreen(doneText, "E3019");
       const wait = this.screenWait;
       /** @param {AppError} err */
       const fail = (err) => {
@@ -765,14 +758,19 @@ export class Session {
         ])
         .then(
           ({ success, text }) => {
-            if (!success) fail(new AppError("E3027", text.join(" ")));
+            if (!success) fail(new AppError("E3025", text.join(" ")));
           },
-          (cause) => fail(new AppError("E3027", user, cause)),
+          (cause) => fail(new AppError("E3025", user, cause)),
         );
       await landed;
       this.log.info("logon finished", { user });
     } finally {
-      this.loggingOn = false;
+      this.logonEnded = null;
+      ended.resolve();
+      if (this.input === ended.promise) {
+        this.input = null;
+        this.runQueuedInput();
+      }
       this.clearHistory("logon");
       if (!this.closed) this.releaseScreen();
     }
@@ -780,12 +778,12 @@ export class Session {
 
   /**
    * @param {string} text
-   * @param {'E3020' | 'E3021'} timeoutCode
+   * @param {'E3018' | 'E3019'} timeoutCode
    * @returns {Promise<void>}
    */
   waitForScreen(text, timeoutCode) {
-    if (!this.oia.connected)
-      return Promise.reject(new AppError("E3022", this.lastHost ?? ""));
+    if (!this.reportedConnected)
+      return Promise.reject(new AppError("E3020", this.lastHost ?? ""));
     const timeoutMs = this.config.logon.timeoutMs;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -823,13 +821,13 @@ export class Session {
   announceResize() {
     this.announcedSize = this.screenSize();
     this.log.info("screen size changed", {
-      model: this.model,
+      model: this.emulator.s.model,
       rows: this.screen.rows,
       cols: this.screen.cols,
     });
     this.sendToAll({
       type: "screen",
-      model: this.model,
+      model: this.emulator.s.model,
       rows: this.screen.rows,
       cols: this.screen.cols,
       oversize: this.oversize,
@@ -850,7 +848,7 @@ export class Session {
    * @returns {void}
    */
   repaint(viewer) {
-    if (this.loggingOn) return;
+    if (this.logonEnded !== null) return;
     viewer.sendMessage(fullPaint(this.screen));
   }
 
@@ -918,7 +916,7 @@ export class Session {
       type: "hello",
       rows: this.screen.rows,
       cols: this.screen.cols,
-      model: this.model,
+      model: this.emulator.s.model,
       codePage: this.codePage,
       chart: this.chart,
       oversize: this.oversize,
@@ -959,10 +957,10 @@ export class Session {
 
   /** @param {string} pass @returns {void} */
   terminate(pass) {
-    if (pass !== this.ownerPass) throw new AppError("E3014", this.id);
+    if (pass !== this.ownerPass) throw new AppError("E3013", this.id);
     this.log.info("session terminated by its owner");
     for (const viewer of [...this.viewers, ...this.waiting])
-      viewer.close(4001, "E3015");
+      viewer.close(4001, "E3014");
     this.close();
   }
 
@@ -1023,7 +1021,7 @@ export class Session {
       if (viewer.owner !== true) {
         viewer.sendMessage({
           type: "error",
-          code: "E3010",
+          code: "E3009",
           message: "Only the session's owner decides who may watch or edit.",
         });
         return;
@@ -1097,7 +1095,7 @@ export class Session {
         if (guest.owner === true) continue;
         this.refuse(
           guest,
-          "E3009",
+          "E3008",
           `${ownerName} stopped sharing this session.`,
         );
       }
@@ -1123,7 +1121,7 @@ export class Session {
         allow: message.allow,
       });
       if (!message.allow) {
-        this.refuse(asking, "E3008", `${ownerName} did not let you in.`);
+        this.refuse(asking, "E3007", `${ownerName} did not let you in.`);
         this.broadcastStatus();
         return;
       }
@@ -1141,7 +1139,7 @@ export class Session {
     if (!message.allow) {
       asking.sendMessage({
         type: "error",
-        code: "E3011",
+        code: "E3010",
         message: `${ownerName} did not let you edit.`,
       });
       this.broadcastStatus();
@@ -1163,7 +1161,7 @@ export class Session {
       this.log.info("editing taken back", { viewer: guest.id });
       guest.sendMessage({
         type: "error",
-        code: "E3012",
+        code: "E3011",
         message: `${ownerName} took editing back.`,
       });
     }
@@ -1185,10 +1183,10 @@ export class Session {
    * @returns {void}
    */
   queueInput(viewer, message) {
-    if (this.loggingOn) {
+    if (this.logonEnded !== null) {
       viewer.sendMessage({
         type: "error",
-        code: "E3018",
+        code: "E3016",
         message: "The keyboard is yours once the logon has finished.",
       });
       return;
@@ -1230,7 +1228,7 @@ export class Session {
       });
       viewer.sendMessage({
         type: "error",
-        code: "E3013",
+        code: "E3012",
         message: "Input is arriving faster than the host can process it.",
       });
       return;
@@ -1248,7 +1246,7 @@ export class Session {
    * so neither types into the middle of the other.
    *
    * @param {{ action: string, args: string[] }[]} actions
-   * @returns {Promise<{ success: boolean, text: string[], err: boolean[], time: number }>}
+   * @returns {ReturnType<import('./emulator.js').Emulator['run']>}
    */
   async runInTurn(actions) {
     while (this.input !== null) await this.input;
@@ -1470,16 +1468,18 @@ export class Session {
     const editor = everyone.find(
       (guest) => guest.owner !== true && guest.role === "controller",
     );
+    const s = this.emulator.s;
+    const ui = s.ui;
     for (const viewer of this.viewers) {
       viewer.sendMessage({
         type: "status",
-        connection: this.oia.connectionState,
-        connected: this.oia.connected,
+        connection: CSTATE_NAMES[ui.oldCstate],
+        connected: this.reportedConnected,
         touched: this.touched,
-        host: this.oia.host,
-        lock: this.oia.lock,
-        insert: this.oia.insert,
-        typeahead: this.oia.typeahead,
+        host: ui.oldCstate === NOT_CONNECTED ? null : s.connHost,
+        lock: ui.lock,
+        insert: ui.insert,
+        typeahead: ui.typeahead,
         role: viewer.role,
         owner: viewer.owner === true,
         guests,
@@ -1540,7 +1540,7 @@ export class Session {
     this.stopIdleTimer();
     this.log.info("closing", { viewers: this.viewers.size });
     this.inputQueue = [];
-    this.screenWait?.settle(new AppError("E3028", this.id));
+    this.screenWait?.settle(new AppError("E3026", this.id));
     this.emulator.close();
     this.viewers.clear();
     this.waiting.clear();

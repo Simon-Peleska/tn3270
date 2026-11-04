@@ -105,7 +105,7 @@ test("a recording's host answers the recorded AID key with the next screen", asy
     "the screen Enter brought",
   );
   await settle(session);
-  assert.equal(keyboardLocked(session.oia.lock), false);
+  assert.equal(keyboardLocked(session.emulator.s.ui.lock), false);
 });
 
 test("a recording's host answers any other AID key with the same screen", async (t) => {
@@ -127,7 +127,7 @@ test("a recording's host answers any other AID key with the same screen", async 
     "the host to answer PF3",
   );
   await settle(session);
-  assert.equal(keyboardLocked(session.oia.lock), false);
+  assert.equal(keyboardLocked(session.emulator.s.ui.lock), false);
   assert.equal(session.screen.rowText(2).slice(0, 8), " Ort:   ");
 
   session.handleClientMessage(viewer, { type: "action", action: "Enter" });

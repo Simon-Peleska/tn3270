@@ -10,7 +10,7 @@ import {
   waitUntil,
 } from "./helpers.js";
 
-const PRINTER = "3270/test/fixtures/printer/";
+const PRINTER = "test/traces/printer/";
 
 /** @param {import('node:test').TestContext} t @param {number} printerPort */
 async function printingSession(t, printerPort) {
@@ -69,7 +69,7 @@ test("the owner is streamed each print job as text, and told when it ends", asyn
   );
 });
 
-test("a printer that cannot connect shows E2008", async (t) => {
+test("a printer that cannot connect shows E2401", async (t) => {
   const owner = await printingSession(t, await freePort());
 
   await waitUntil(
@@ -77,5 +77,5 @@ test("a printer that cannot connect shows E2008", async (t) => {
     "the printer error",
   );
   const error = owner.messages.find((m) => m.type === "error");
-  assert.equal(error?.type === "error" && error.code, "E2008");
+  assert.equal(error?.type === "error" && error.code, "E2401");
 });

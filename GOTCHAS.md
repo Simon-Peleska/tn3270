@@ -32,7 +32,7 @@ component by default, so `configure` fails looking for X utilities. The unwanted
 ones must be disabled explicitly (`--disable-x3270 --disable-c3270
 --disable-tcl3270`), while `pr3287` and `x3270if` stay enabled because the b3270
 build and install targets depend on them. `s3270` is headless as well and costs
-nothing in the closure, so it is built too, as an oracle for node3270's
+nothing in the closure, so it is built too, as an oracle for the emulator's
 comparison tests. Its install target installs `pr3287` and `x3270if` a second
 time, though, and two `install -c` runs racing over one path fail outright —
 hence `enableParallelInstalling = false`. See `nix/b3270.nix`.

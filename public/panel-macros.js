@@ -46,7 +46,7 @@ export const macrosLayout = {
         value: macro.name,
         commit: (text) => {
           if (!text.trim())
-            return panel.problem("E5020", "A macro needs a name");
+            return panel.problem("E5016", "A macro needs a name");
           macros.rename(macros.macros.indexOf(macro), text.trim());
           return null;
         },
@@ -61,7 +61,7 @@ export const macrosLayout = {
     if (/^\d+$/.test(command)) {
       const macro = macros.macros[Number(command) - 1];
       if (macro === undefined)
-        panel.message = panel.problem("E5041", `There is no macro ${command}`);
+        panel.message = panel.problem("E5037", `There is no macro ${command}`);
       else run(panel, macro);
       return true;
     }
@@ -148,7 +148,7 @@ export const macroEditLayout = {
             return null;
           }
           if ([...text].length !== 1)
-            return panel.problem("E5024", "Press one key per step");
+            return panel.problem("E5020", "Press one key per step");
           step.text = text;
           step.action = "";
           step.args = [];
@@ -168,7 +168,7 @@ export const macroEditLayout = {
             commit: (text) =>
               text === ""
                 ? null
-                : panel.problem("E5025", "Press one key per step"),
+                : panel.problem("E5021", "Press one key per step"),
           },
         });
       return items;
@@ -218,7 +218,7 @@ export const macroCursorLayout = {
       y < 1 ||
       y >= panel.host.rows
     ) {
-      panel.message = panel.problem("E5023", "Enter a valid X and Y");
+      panel.message = panel.problem("E5019", "Enter a valid X and Y");
       return;
     }
     panel.addMacroCursorMove(y - 1, x - 1);

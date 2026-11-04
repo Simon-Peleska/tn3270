@@ -222,20 +222,20 @@ test("REST calls outside s3270's paths and verbs are refused with a code", async
     const answer = await fetch(ours.base + path, init);
     return [answer.status, (await answer.json()).code];
   };
-  assert.deepEqual(await refused("nothing/x", {}), [404, "E7005"]);
-  assert.deepEqual(await refused("post", {}), [405, "E7006"]);
+  assert.deepEqual(await refused("nothing/x", {}), [404, "E7001"]);
+  assert.deepEqual(await refused("post", {}), [405, "E7002"]);
   assert.deepEqual(
     await refused("post", {
       method: "POST",
       headers: { "content-type": "application/xml" },
       body: "<x/>",
     }),
-    [415, "E7007"],
+    [415, "E7003"],
   );
-  assert.deepEqual(await refused("text/%E0%A4%A", {}), [400, "E7009"]);
+  assert.deepEqual(await refused("text/%E0%A4%A", {}), [400, "E7005"]);
   assert.deepEqual(
     await refused("text/Query(Cursor)%20connect(10.0.0.1)", {}),
-    [403, "E7012"],
+    [403, "E7008"],
   );
   assert.deepEqual(
     await refused("post", {
@@ -243,7 +243,7 @@ test("REST calls outside s3270's paths and verbs are refused with a code", async
       headers: { "content-type": "application/json" },
       body: '{"action":"Set","args":["printerLu","x"]}',
     }),
-    [403, "E7012"],
+    [403, "E7008"],
   );
   const gone = ours.base.replace(
     /[0-9a-f-]{36}/,
@@ -264,8 +264,8 @@ test("a session started by a user answers REST calls from that user only", async
       answer.status === 200 ? body : JSON.parse(body).code,
     ];
   };
-  assert.deepEqual(await ask({}), [403, "E7013"]);
-  assert.deepEqual(await ask({ "x-remote-user": "bob" }), [403, "E7013"]);
+  assert.deepEqual(await ask({}), [403, "E7009"]);
+  assert.deepEqual(await ask({ "x-remote-user": "bob" }), [403, "E7009"]);
   assert.deepEqual(await ask({ "x-remote-user": "alice" }), [200, "2 11\r\n"]);
 
   const posted = await fetch(`${ours.base}post`, {
@@ -274,7 +274,7 @@ test("a session started by a user answers REST calls from that user only", async
     body: 'String("x")',
   });
   assert.equal(posted.status, 403);
-  assert.equal((await posted.json()).code, "E7013");
+  assert.equal((await posted.json()).code, "E7009");
 });
 
 test("a session started without a user answers anyone's REST calls", async (t) => {

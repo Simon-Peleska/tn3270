@@ -7,7 +7,7 @@ Status as of 2026-09-20.
 - [x] **Nix flake** — devShell with `nodejs_22`, `typescript`, `python3`, and a
       minimal `b3270` derivation built from the same `suite3270-4.5ga5` tarball
       nixpkgs uses, with X11 disabled. Verified: zero X11 libraries linked.
-      `s3270` is built alongside it; both are oracles for node3270's own
+      `s3270` is built alongside it; both are oracles for the emulator's own
       comparison tests, headless, and add nothing to the closure.
 - [x] **Config** — `config.jsonc` plus a hand-written JSONC parser
       (`server/config.js`): comment stripper, trailing-comma stripper, typed
@@ -16,14 +16,14 @@ Status as of 2026-09-20.
       code all the way to the UI.
 - [x] **Logging** — `server/log.js`, levelled, structured, to stderr;
       `logLevel: "debug"` logs every action run and the emulator's debug lines.
-- [x] **Emulator** — node3270 (`3270/`), a port of x3270 4.5 that emits
+- [x] **Emulator** — `server/emulator.js` and its modules, a port of x3270 4.5 that emits
       `b3270 -json`'s indications byte for byte, run in-process on a pool of
       worker threads. It replaced a `b3270` child per session (`server/b3270.js`)
       and with it the REST proxy, which only b3270's `-httpd` could serve.
 - [x] **Screen model** — `server/screen.js`: incremental `screen` application
       with per-cell attribute retention, `erase`, `screen-mode`, dirty-row
       tracking.
-- [x] **OIA** — `server/oia.js`: lock, insert, typeahead, LU and connection
+- [x] **OIA** — `Emulator.oia`: lock, insert, typeahead and connection
       state, sent to the browser as fields for `public/oia.js` to lay out.
 - [x] **Paint encoder** — `server/paint.js`: run-grouped rows carrying b3270's
       own colour names and `gr` string; `fullPaint()` and `paintDelta()`.
@@ -84,7 +84,7 @@ Status as of 2026-09-20.
     over real traced b3270 output (`roundtrip.test.js`, `grid.test.js`)
   - screen-indication semantics and the OIA (`screen.test.js`)
   - JSONC parsing, validation, the action allow-list (`config.test.js`)
-  - multi-viewer behaviour against a real node3270, including a model change
+  - multi-viewer behaviour against a real emulator, including a model change
     resizing every viewer before it repaints them (`session.test.js`)
   - the whole stack over real HTTP and real WebSockets (`server.test.js`)
   - the reconnect arithmetic and idle reaping (`reconnect.test.js`,

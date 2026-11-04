@@ -1,8 +1,9 @@
 # Architecture
 
 A web page that behaves like an IBM 3270 terminal. A Node server runs one
-emulator per session inside the server process — node3270 (`3270/`), a port of x3270's
-`b3270 -json`, all on one thread; the browser renders onto a canvas of
+emulator per session inside the server process — a port of x3270's
+`b3270 -json` (`server/emulator.js` and the modules named after x3270's C files),
+all on one thread; the browser renders onto a canvas of
 its own.
 
 ```
@@ -23,7 +24,7 @@ browser                          node server                        host
 "row 1 column 3 went red" and means nothing to anyone who doesn't hold the rest
 of the screen. So somebody has to hold the whole screen.
 
-**That somebody is the server.** node3270 speaks b3270's indications except for
+**That somebody is the server.** The emulator speaks b3270's indications except for
 this one: its screen indication only names the rows that changed,
 
 ```json
@@ -35,14 +36,15 @@ this one: its screen indication only names the rows that changed,
 }
 ```
 
-and leaves them drawn in the emulator's render (`ui.saved`), which
-`server/screen.js`'s `ScreenModel` reads cell by cell. There is one copy of the
+and leaves them drawn in the emulator's render, which `server/screen.js`'s
+`ScreenModel` reads cell by cell through `Emulator.drawnCell()`. The status line
+is read the same way, from `Emulator.oia`. There is one copy of the
 screen, and no change descriptions to build or apply. `server/paint.js` ships the
 named rows as a delta, or the whole screen as a repaint.
 
-b3270's own screen indications live on as a test adapter, `3270/test/b3270.js`,
-so the conformance tests still compare node3270 with real b3270 line by line;
-`3270/test/rows.test.js` checks that the rows named are all that changed.
+b3270's own screen indications live on as a test adapter, `test/b3270.js`,
+so the conformance tests still compare the emulator with real b3270 line by line;
+`test/rows.test.js` checks that the rows named are all that changed.
 
 This single decision is also what makes multiple viewers work. Because the
 server already owns the full screen, a browser that joins an hour into a session
@@ -52,7 +54,7 @@ own shadow buffer fed from the beginning of time, and joining late would be
 impossible.
 
 The cost, accepted deliberately: **there is no local echo.** A keystroke travels
-browser → server → node3270 → screen indication → paint → browser. On localhost or
+browser → server → emulator → screen indication → paint → browser. On localhost or
 a LAN this is a few milliseconds. It is also _required_ for a coherent shared
 session — one authoritative screen, one ordered input stream.
 
@@ -84,8 +86,8 @@ worry. One channel with one envelope answers that by construction.
 
 ## Sessions and viewers
 
-`Session` (`server/session.js`) owns a node3270 session, a `ScreenModel`, an
-`OiaModel` and a `Set<Viewer>`. **It deliberately outlives every viewer.** A
+`Session` (`server/session.js`) owns an `Emulator` (`server/emulator.js`), a `ScreenModel`
+and a `Set<Viewer>`. **It deliberately outlives every viewer.** A
 browser reload, a dropped connection and a second person opening the same URL are
 all just `attach` and `detach`; the host connection is never disturbed. A session
 with no viewers is reaped after `sessions.idleTimeoutMs`.
@@ -123,7 +125,7 @@ quiet.
 
 A logon (`Session.logon`) waits for a screen holding `logon.readyText`, types
 user, Tab, password, Enter, and waits for `logon.doneText`. While it runs,
-`loggingOn` holds every paint back and refuses input, so nobody sees the sign-on
+`logonEnded` is set, which holds every paint back and refuses input, so nobody sees the sign-on
 screen or types into it; when it ends, for good or ill, the whole screen is
 painted at once. The done-wait starts before the typing, because a run with
 Enter only returns once the host unlocks the keyboard, and a host that never
@@ -131,14 +133,13 @@ does must still hit the timeout. The typed input is kept out of undo history
 and the debug log.
 
 Single sign-on starts it on connect, with the `X-Remote-User` name and a
-PassTicket. With an application key configured it is made here
-(`server/passticket.js`, IBM's legacy and enhanced generator algorithms);
-otherwise it comes from z/OS DCAS (`server/dcas.js`, IBM's Format 2 over mutual
-TLS). Any failure — config, key file, DCAS, timeouts — sends the owner a `logon` message, and
+PassTicket made here from the application's key (`server/passticket.js`, IBM's
+legacy and enhanced generator algorithms). Any failure — config, key file,
+timeouts — sends the owner a `logon` message, and
 the page opens the logon dialog, which posts to `/api/sessions/<id>/logon` and
 runs the same `logon` with what the owner typed. A wrong password is not
 recognised as such: the host simply never shows `doneText`, and it ends as
-`E3021`.
+`E3019`.
 
 ### The multi-viewer seam
 
@@ -231,9 +232,10 @@ No browser driver and no mainframe are needed.
 
 1. `test/fakehost.js` is a JS port of x3270's `playback.py`: it listens, replays
    a `.trc` trace as a TN3270 host, and does the timing-mark handshake.
-2. A **real** node3270 connects to it, and a **real** `Session` consumes the
-   indications. node3270's own suite (`3270/test/`) replays the same traces
-   through a real `b3270` and demands identical output.
+2. A **real** emulator connects to it, and a **real** `Session` consumes the
+   indications. The emulator's conformance tests (`test/stream.test.js`,
+   `test/replay.test.js`, `test/harness.js`) replay the same traces through a
+   real `b3270` and `s3270` and demand identical output.
 3. `public/grid.js` has no DOM in it, so `test/roundtrip.test.js` imports _the
    exact decoder the browser runs_ and compares it against the `ScreenModel`
    the paints came from, cell for cell, over real emulator output.
@@ -281,7 +283,6 @@ without anything standing between the source and what runs.
 
 ```
 flake.nix  nix/b3270.nix   node, typescript, X11-free b3270 and s3270 as oracles
-3270/                       node3270: the emulator, a port of x3270
 config.jsonc                settings (hand-parsed JSONC, no dependency)
 jsconfig.json               checkJs + strict → the "no any" gate
 
@@ -293,11 +294,14 @@ server/
   indications.js the emulator's JSON indications, as types
   screen.js     ScreenModel: the authoritative shadow buffer
   paint.js      ScreenModel → paint messages (paintDelta and fullPaint)
-  oia.js        OIA field state, as fields
   session.js    Session and Viewer
   registry.js   session creation, lookup, and limits
   protocol.js   wire typedefs and the action allow-list
   userdata.js   settings, keymap, macros, recordings in a shared SQLite file
+  emulator.js   Emulator: one TN3270 connection, x3270's actions, and run()
+  ctlr.js kybd.js telnet.js sf.js query.js read.js ui.js toggles.js scroll.js
+  host.js charset.js codepages.js keysyms.js command.js printer.js printer-ctlr.js
+                the rest of the x3270 port, one module per x3270 C file
 
 public/
   index.html    a canvas per pane, the inlined CSS, the preloads, and nothing else
@@ -319,7 +323,10 @@ public/
   session-api.js browser calls to create and list sessions
   macros.js  recorder.js   what the panels change
   reconnect.js  fitfont.js  store.js
-test/           fakehost.js, recordinghost.js, helpers.js, traces/, *.test.js
+test/           fakehost.js, recordinghost.js, helpers.js, traces/, *.test.js;
+                harness.js and b3270.js run the emulator against real b3270
+scripts/        load.mjs (the whole server), load-emulator.mjs, fuzz.mjs,
+                extract-codepages.mjs
 ```
 
 ## Dependencies

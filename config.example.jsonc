@@ -4,7 +4,7 @@
     "port": 8017,
   },
 
-  // Every session runs in this process, on node3270, a port of x3270.
+  // Every session runs in this process, on its own port of x3270.
   "emulator": {
     // 2 = 24x80, 3 = 32x80, 4 = 43x80, 5 = 27x132.
     "model": 2,
@@ -15,7 +15,7 @@
     // Connect to hosts over TLS by default. Set false for plain telnet.
     "tls": true,
 
-    // Any of x3270's resources that node3270 has, by name, with a value of its
+    // Any of x3270's resources that the emulator has, by name, with a value of its
     // type: true/false, a number or a string. A name it lacks stops the start.
     // https://x3270.miraheze.org/wiki/Category:Resources
     "settings": {
@@ -64,21 +64,11 @@
     "doneText": "",
     "timeoutMs": 30000,
 
-    // Single sign-on: types the X-Remote-User name and a PassTicket, made here from
-    // the application's key when passticket has a keyFile, and from z/OS DCAS
-    // otherwise. With sso on, it runs only when readyText, doneText,
-    // security.trustProxyHeaders and either passticket's applid and keyFile or every
-    // dcas key but port and caFile are set; otherwise the start logs E1009 and what
-    // is missing.
+    // Single sign-on: types the X-Remote-User name and a PassTicket made here from
+    // the application's key. With sso on, it runs only when readyText, doneText,
+    // security.trustProxyHeaders and passticket's applid and keyFile are set;
+    // otherwise the start logs E1009 and what is missing.
     "sso": false,
-    // "dcas": {
-    //   "host": "zos.example.com",
-    //   "port": 8990,
-    //   "applid": "TSO",
-    //   "certFile": "/etc/tn3270/dcas-client.crt",
-    //   "keyFile": "/etc/tn3270/dcas-client.key",
-    //   "caFile": "/etc/tn3270/dcas-ca.crt",
-    // },
     // The key is the application's PTKTDATA profile's SSIGNON key, as hex: 16 digits
     // for "legacy" (KEYMASKED or KEYENCRYPTED), 64 to 512 for an enhanced key of
     // TYPE "upper" or "mixed". Readable by this server alone.

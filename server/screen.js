@@ -6,7 +6,7 @@ import {
   NEUTRAL_BLACK,
   NEUTRAL_WHITE,
   seeGr,
-} from "../3270/src/index.js";
+} from "./ui.js";
 
 /**
  * @typedef {object} Cell
@@ -32,17 +32,12 @@ import {
  */
 
 /**
- * @typedef {import('../3270/src/index.js').Session['s']} EmulatorState
- * @typedef {NonNullable<EmulatorState['ui']>} Ui
- */
-
-/**
  * The screen as viewers are sent it. The size, the cursor and every cell are
  * read straight from the emulator's last render, so there is one copy of the
  * screen; the screen indications only say which rows to send again.
  */
 export class ScreenModel {
-  /** @param {EmulatorState} emulator */
+  /** @param {import('./emulator.js').Emulator} emulator */
   constructor(emulator) {
     this.emulator = emulator;
     /** @type {Uint8Array} Row-major, 1 where a cell can be typed into. */
@@ -71,24 +66,19 @@ export class ScreenModel {
     };
   }
 
-  /** @returns {Ui} */
-  get ui() {
-    return /** @type {Ui} */ (this.emulator.ui);
-  }
-
   /** @returns {number} */
   get rows() {
-    return this.ui.lastRows;
+    return this.emulator.s.ui.lastRows;
   }
 
   /** @returns {number} */
   get cols() {
-    return this.ui.lastCols;
+    return this.emulator.s.ui.lastCols;
   }
 
   /** @returns {boolean} Whether the host reports colours: 3279 vs 3278. */
   get color() {
-    return this.emulator.mode3279;
+    return this.emulator.s.mode3279;
   }
 
   /** @returns {string | null} what an uncoloured cell means; erase's word for it */
@@ -103,11 +93,11 @@ export class ScreenModel {
 
   /** @returns {Cursor} */
   get cursor() {
-    const at = this.emulator.savedBaddr;
+    const { savedBaddr, ui } = this.emulator.s;
     return {
-      row: Math.floor(at / this.cols),
-      col: at % this.cols,
-      enabled: this.ui.cursorEnabled,
+      row: Math.floor(savedBaddr / ui.lastCols),
+      col: savedBaddr % ui.lastCols,
+      enabled: ui.cursorEnabled,
     };
   }
 
@@ -124,17 +114,18 @@ export class ScreenModel {
   cell(i) {
     if (i < 0 || i >= this.rows * this.cols) return undefined;
     const editable = this.editable[i] === 1;
-    const rendered = this.ui.saved;
+    const s = this.emulator.s;
+    const rendered = s.ui.saved;
+    const cols = s.ui.lastCols;
     // The render is laid out at the model's largest size, whatever the host uses now.
-    const at =
-      Math.floor(i / this.cols) * this.emulator.maxCols + (i % this.cols);
+    const at = Math.floor(i / cols) * s.maxCols + (i % cols);
     if (at >= rendered.cc.length)
       return { ch: " ", fg: null, bg: null, gr: null, editable };
     const cc = rendered.cc[at];
     const fg = rendered.fg[at];
     const bg = rendered.bg[at];
     const gr = rendered.gr[at];
-    const defaultFg = this.emulator.mode3279 ? BLUE : NEUTRAL_WHITE;
+    const defaultFg = s.mode3279 ? BLUE : NEUTRAL_WHITE;
     return {
       ch: cc ? String.fromCodePoint(cc) : " ",
       // The colours a blank screen is filled with are the defaults, and a

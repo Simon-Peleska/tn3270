@@ -1,3 +1,4 @@
+import { NOT_CONNECTED } from "../server/emulator.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Session } from "../server/session.js";
@@ -41,7 +42,7 @@ test("a stalled host cannot grow the input queue without limit", async (t) => {
   assert.equal(session.inputQueue.length, 256);
   assert.ok(
     viewer.messages.some(
-      (message) => message.type === "error" && message.code === "E3013",
+      (message) => message.type === "error" && message.code === "E3012",
     ),
   );
 });
@@ -189,7 +190,7 @@ test("the keyboard locking is pushed to every viewer the moment it happens", asy
   session.handleClientMessage(viewer, { type: "text", value: "a" });
   await settle(session);
   assert.equal(
-    keyboardLocked(session.oia.lock),
+    keyboardLocked(session.emulator.s.ui.lock),
     false,
     "the keyboard starts open",
   );
@@ -197,7 +198,7 @@ test("the keyboard locking is pushed to every viewer the moment it happens", asy
 
   session.handleClientMessage(viewer, { type: "action", action: "Enter" });
   await waitUntil(
-    () => keyboardLocked(session.oia.lock),
+    () => keyboardLocked(session.emulator.s.ui.lock),
     "the keyboard to lock",
   );
 
@@ -227,7 +228,7 @@ test("what is typed while the host has the keyboard runs, in order, once it answ
 
   session.handleClientMessage(viewer, { type: "action", action: "Enter" });
   await waitUntil(
-    () => keyboardLocked(session.oia.lock),
+    () => keyboardLocked(session.emulator.s.ui.lock),
     "the keyboard to lock",
   );
   session.handleClientMessage(viewer, { type: "text", value: "x" });
@@ -260,7 +261,7 @@ test("a held-down PF key repeats only once the host has answered the last one", 
     args: ["8"],
   });
   await waitUntil(
-    () => keyboardLocked(session.oia.lock),
+    () => keyboardLocked(session.emulator.s.ui.lock),
     "the keyboard to lock",
   );
   session.handleClientMessage(viewer, pf8);
@@ -289,14 +290,14 @@ test("Reset while the host has the keyboard throws away what was typed ahead", a
 
   session.handleClientMessage(viewer, { type: "action", action: "Enter" });
   await waitUntil(
-    () => keyboardLocked(session.oia.lock),
+    () => keyboardLocked(session.emulator.s.ui.lock),
     "the keyboard to lock",
   );
   session.handleClientMessage(viewer, { type: "text", value: "lost" });
 
   session.handleClientMessage(viewer, { type: "action", action: "Reset" });
   await waitUntil(
-    () => !keyboardLocked(session.oia.lock),
+    () => !keyboardLocked(session.emulator.s.ui.lock),
     "the keyboard to unlock",
   );
   assert.equal(session.inputQueue.length, 0);
@@ -374,7 +375,7 @@ test("a viewer the owner says no to is sent away, named by address without a use
   });
   assert.deepEqual(guest.messages.at(-1), {
     type: "refused",
-    code: "E3008",
+    code: "E3007",
     message: "bob did not let you in.",
   });
   assert.equal(guest.closed, true);
@@ -422,7 +423,7 @@ test("a guest asks to edit, and only one guest edits at a time", async (t) => {
   assert.equal(first.role, "observer", "the first guest gives way");
   assert.ok(
     first.messages.some(
-      (message) => message.type === "error" && message.code === "E3012",
+      (message) => message.type === "error" && message.code === "E3011",
     ),
     "and is told why",
   );
@@ -447,7 +448,7 @@ test("an owner can say no to editing and take editing back", async (t) => {
   assert.equal(guest.role, "observer");
   assert.ok(
     guest.messages.some(
-      (message) => message.type === "error" && message.code === "E3011",
+      (message) => message.type === "error" && message.code === "E3010",
     ),
   );
 
@@ -479,7 +480,7 @@ test("stopping sharing sends every guest away, waiting or watching, and their pa
   session.handleClientMessage(owner, { type: "stopSharing" });
   for (const guest of [watching, waiting]) {
     const last = guest.messages.at(-1);
-    assert.equal(last?.type === "refused" ? last.code : "", "E3009");
+    assert.equal(last?.type === "refused" ? last.code : "", "E3008");
     assert.equal(guest.closed, true);
   }
   assert.deepEqual([...session.viewers], [owner]);
@@ -514,7 +515,7 @@ test("a guest cannot answer requests or stop sharing", async (t) => {
   session.handleClientMessage(guest, { type: "stopSharing" });
   assert.equal(session.waiting.size, 1, "even an editing guest cannot");
   const error = guest.messages.at(-1);
-  assert.equal(error?.type === "error" ? error.code : "", "E3010");
+  assert.equal(error?.type === "error" ? error.code : "", "E3009");
 });
 
 test("the pass from hello lets the owner and a guest back in without asking", async (t) => {
@@ -723,10 +724,10 @@ test("changing the model under a live connection drops it and reopens the same h
     "the grid to become a model 2",
   );
   await waitUntil(
-    () => session.oia.connectionState !== "not-connected",
+    () => session.emulator.s.ui.oldCstate !== NOT_CONNECTED,
     "the host connection to come back",
   );
-  assert.equal(session.model, 2);
+  assert.equal(session.emulator.s.model, 2);
   assert.equal(session.lastHost, expectedHost);
 });
 
@@ -735,7 +736,7 @@ test("reconnecting without naming a host reuses the one the session knows", asyn
   t.after(() => fixture.close());
   const { session, host } = fixture;
   await waitUntil(
-    () => session.oia.connectionState !== "not-connected",
+    () => session.emulator.s.ui.oldCstate !== NOT_CONNECTED,
     "the first connection",
   );
 
@@ -743,13 +744,13 @@ test("reconnecting without naming a host reuses the one the session knows", asyn
   session.attach(controller);
   session.handleClientMessage(controller, { type: "disconnect" });
   await waitUntil(
-    () => session.oia.connectionState === "not-connected",
+    () => session.emulator.s.ui.oldCstate === NOT_CONNECTED,
     "the disconnect",
   );
 
   session.handleClientMessage(controller, { type: "connect", host: null });
   await waitUntil(
-    () => session.oia.connectionState !== "not-connected",
+    () => session.emulator.s.ui.oldCstate !== NOT_CONNECTED,
     "the reconnection",
   );
   assert.equal(session.lastHost, `127.0.0.1:${host.port}`);
@@ -818,7 +819,7 @@ test("a Backspace at the very start of a field does nothing, rather than locking
 
   assert.deepEqual(screen.cursor, before, "the cursor must not move");
   assert.equal(
-    keyboardLocked(session.oia.lock),
+    keyboardLocked(session.emulator.s.ui.lock),
     false,
     "the keyboard must not lock",
   );
@@ -847,7 +848,7 @@ test("typing on the attribute byte just left of a field nudges the cursor into i
   session.handleClientMessage(controller, { type: "text", value: "x" });
   await settle(session);
   assert.equal(
-    keyboardLocked(session.oia.lock),
+    keyboardLocked(session.emulator.s.ui.lock),
     false,
     "typing on the attribute byte must not lock the keyboard",
   );
@@ -929,7 +930,7 @@ test("BackNewline walks up to the first field of the row above, where Newline wa
     "BackNewline wraps past the top",
   );
   assert.equal(
-    keyboardLocked(session.oia.lock),
+    keyboardLocked(session.emulator.s.ui.lock),
     false,
     "moving the cursor must not lock the keyboard",
   );
@@ -1093,7 +1094,7 @@ test("pasting more than a field holds is truncated at its edge, not spilled into
   });
   await settle(session);
   assert.equal(
-    keyboardLocked(session.oia.lock),
+    keyboardLocked(session.emulator.s.ui.lock),
     false,
     "landing on the protected field must not lock the keyboard",
   );
@@ -1375,7 +1376,7 @@ test("fitting the screen under a live connection drops it and reopens the same h
     "the grid to become the size asked for",
   );
   await waitUntil(
-    () => session.oia.connectionState !== "not-connected",
+    () => session.emulator.s.ui.oldCstate !== NOT_CONNECTED,
     "the host connection to come back",
   );
   assert.equal(session.oversize, "100x50");
@@ -1419,7 +1420,7 @@ test("only the owner may terminate a session through the registry", async (t) =>
     () => registry.terminate(id, "not the owner's pass"),
     (err) => {
       assert.ok(err instanceof AppError);
-      assert.equal(err.code, "E3014");
+      assert.equal(err.code, "E3013");
       return true;
     },
   );

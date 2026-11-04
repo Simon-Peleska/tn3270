@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { ScreenModel } from "../server/screen.js";
 import { Session } from "../server/session.js";
-import { OiaModel } from "../server/oia.js";
 import { AppError } from "../server/errors.js";
-import { Session as Emulator } from "../3270/src/index.js";
+import { Emulator } from "../server/emulator.js";
 import { collectingViewer, testConfig, waitUntil } from "./helpers.js";
 
 // The characters and colours come from the emulator's render, which
@@ -15,7 +14,7 @@ import { collectingViewer, testConfig, waitUntil } from "./helpers.js";
 function newScreen(model = "3279-2") {
   const emulator = new Emulator({ model });
   emulator.indications(() => {});
-  return new ScreenModel(emulator.s);
+  return new ScreenModel(emulator);
 }
 
 test("a screen indication dirties only the rows it changes", () => {
@@ -41,7 +40,7 @@ test("the size and the cursor are the emulator's, counted from 0", () => {
   assert.equal(screen.rows, 43);
   assert.equal(screen.cols, 80);
 
-  screen.emulator.savedBaddr = 4 * 80 + 9;
+  screen.emulator.s.savedBaddr = 4 * 80 + 9;
   assert.deepEqual(screen.cursor, { row: 4, col: 9, enabled: true });
 });
 
@@ -51,7 +50,7 @@ test("a cursor move is reported on its own, and standing still is not one", () =
   screen.takeCursorMoved();
 
   // A Tab is the whole of what some keys do, so it has to travel by itself.
-  screen.emulator.savedBaddr = 2 * 80 + 6;
+  screen.emulator.s.savedBaddr = 2 * 80 + 6;
   assert.deepEqual(screen.takeDirtyRows(), [], "a cursor move touches no row");
   assert.equal(screen.takeCursorMoved(), true);
   assert.equal(screen.takeCursorMoved(), false, "and is reported only once");
@@ -114,20 +113,7 @@ test("a plain-telnet host is dropped with an error the viewers see", async (t) =
     .port;
   session.connect(`127.0.0.1:${port}`);
   await waitUntil(
-    () =>
-      viewer.messages.some(
-        (m) => m.type === "error" && m.message.startsWith("N1203 "),
-      ),
-    "the N1203 error to reach the viewer",
+    () => viewer.messages.some((m) => m.type === "error" && m.code === "E2114"),
+    "the E2114 error to reach the viewer",
   );
-});
-
-test("the OIA reflects the connection state", () => {
-  const oia = new OiaModel();
-  assert.equal(oia.connected, false);
-
-  oia.applyConnection({ state: "connected-tn3270e", host: "mainframe:23" });
-  assert.equal(oia.connected, true);
-  assert.equal(oia.host, "mainframe:23");
-  assert.equal(oia.connectionState, "connected-tn3270e");
 });

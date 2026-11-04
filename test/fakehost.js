@@ -39,6 +39,12 @@ export function parseTrace(file) {
   return payloads;
 }
 
+/** A TN3270E 3270-DATA record: header, the bytes with IACs doubled, IAC EOR. @param {number[]} bytes */
+export function record3270(bytes) {
+  const escaped = bytes.flatMap((b) => (b === 0xff ? [b, b] : [b]));
+  return Buffer.from([0, 0, 0, 0, 0, ...escaped, 0xff, 0xef]);
+}
+
 export class FakeHost {
   /**
    * @param {string} traceFile
@@ -144,18 +150,20 @@ export class FakeHost {
   }
 
   /**
-   * The only reliable way to know the emulator consumed everything: it must answer.
+   * Waits until the emulator has read everything sent so far, or has hung up: the only
+   * reliable way to know is that it answers a timing mark.
    * @returns {Promise<void>}
    */
   async sendTimingMark() {
     const socket = this.socket;
-    if (socket === null) throw new Error("no connection");
+    if (!socket || socket.destroyed) return;
     const before = this.received.length;
     socket.write(IAC_DO_TIMING_MARK);
     await this.waitUntil(
       () => {
         const answer = this.received.slice(before);
         return (
+          socket.destroyed ||
           answer.endsWith(IAC_WONT_TIMING_MARK) ||
           answer.endsWith(IAC_WILL_TIMING_MARK)
         );

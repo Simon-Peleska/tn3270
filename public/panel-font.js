@@ -89,7 +89,7 @@ export const fontLayout = {
         size > MAX_FIT_FONT_SIZE
       ) {
         panel.message = panel.problem(
-          "E5017",
+          "E5013",
           `Font size must be ${MIN_FIT_FONT_SIZE}-${MAX_FIT_FONT_SIZE}px`,
         );
         return;
@@ -100,7 +100,7 @@ export const fontLayout = {
       const answer = values.forceMaxFontSize.trim().toUpperCase();
       if (answer !== "Y" && answer !== "N") {
         panel.message = panel.problem(
-          "E5022",
+          "E5018",
           "Force max font size must be Y or N",
         );
         return;

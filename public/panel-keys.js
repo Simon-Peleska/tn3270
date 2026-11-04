@@ -86,7 +86,7 @@ export const bindingsLayout = {
     const bind = (text, take) => {
       const combo = parseCombo(text);
       if (combo === null)
-        return panel.problem("E5018", `No key is called ${text.trim()}`);
+        return panel.problem("E5014", `No key is called ${text.trim()}`);
       take(combo);
       return null;
     };

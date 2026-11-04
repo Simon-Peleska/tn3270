@@ -9,8 +9,6 @@ export default [
       "server/**/*.js",
       "test/**/*.js",
       "test/**/*.mjs",
-      "3270/**/*.js",
-      "3270/**/*.mjs",
       "scripts/*.mjs",
       "vendor/*.js",
     ],

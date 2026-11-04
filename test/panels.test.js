@@ -9,7 +9,7 @@ import { Keymap } from "../public/keymap.js";
 import { keyAt, placeKeys } from "../public/screen-keyboard.js";
 import { adminLayout } from "../public/panel-admin.js";
 import { codePageChart } from "../server/session.js";
-import { codePage as emulatorCodePage } from "../3270/src/charset.js";
+import { codePage as emulatorCodePage } from "../server/charset.js";
 
 /**
  * The real panels over the real state, with only the page's side recorded:
@@ -307,10 +307,10 @@ test("the character picker rejects invalid codes and keeps panel typing on retur
   panels.openChars();
   type(panels, "ZZ");
   press(panels, "Enter");
-  assert.match(screenOf(panels).join("\n"), /\[E5034\]/);
+  assert.match(screenOf(panels).join("\n"), /\[E5030\]/);
   assert.equal(panels.isCharacterPicker(), true);
   assert.equal(panels.chooseCharacterByte(0x3f), false);
-  assert.match(screenOf(panels).join("\n"), /\[E5035\]/);
+  assert.match(screenOf(panels).join("\n"), /\[E5031\]/);
   assert.equal(panels.chooseCharacterAt(12, 38), true);
   assert.deepEqual(calls.characters, ["A"]);
   assert.equal(panels.stack.at(-1)?.id, "font");
@@ -335,7 +335,7 @@ test("the character picker refuses hex 41, the required space", () => {
   panels.openChars();
   assert.equal(panels.chooseCharacterByte(0x41), false);
   assert.equal(panels.chooseCharacterAt(4, 38), false);
-  assert.match(screenOf(panels).join("\n"), /\[E5035\]/);
+  assert.match(screenOf(panels).join("\n"), /\[E5031\]/);
   assert.deepEqual(calls.characters, []);
 });
 
@@ -381,13 +381,13 @@ test("only the owner sees K=Kill, and it refreshes the session list", async () =
 test("a refused session termination shows its stable error code in the panel", async () => {
   const { panels } = fixture();
   panels.deps.terminateSession = async () => {
-    throw new Error("[E3014] Only the session owner may terminate it");
+    throw new Error("[E3013] Only the session owner may terminate it");
   };
   panels.open("admin");
   await panels.terminateSession("12345678-0000-0000-0000-000000000000");
   assert.match(
     screenOf(panels).join("\n"),
-    /\[E5039\] The session could not be terminated/,
+    /\[E5035\] The session could not be terminated/,
   );
   assert.equal(panels.isOpen(), true);
 });
@@ -444,7 +444,7 @@ test("open sessions shows a coded error in place when the list fails", async () 
   await panels.refreshAdmin();
   assert.match(
     screenOf(panels).join("\n"),
-    /\[E5032\] Open sessions could not be loaded/,
+    /\[E5028\] Open sessions could not be loaded/,
   );
   assert.equal(panels.isOpen(), true);
 });
@@ -580,7 +580,7 @@ test("font page toggles the maximum font size cap and rejects other answers", ()
   type(panels, "X");
   press(panels, "Enter");
   assert.equal(settings.values.forceMaxFontSize, true);
-  assert.match(screenOf(panels)[21], /E5022/);
+  assert.match(screenOf(panels)[21], /E5018/);
 });
 
 test("screen size selection applies and stays on its list", () => {
@@ -670,7 +670,7 @@ test("S or a macro's number closes the panels and plays it", () => {
     "command",
   );
   command(panels, "3");
-  assert.match(screenOf(panels)[21], /E5041/);
+  assert.match(screenOf(panels)[21], /E5037/);
   assert.equal(panels.isOpen(), true);
 
   command(panels, "2");
@@ -874,7 +874,7 @@ test("macro capture records one key per step and advances to the next field", ()
   press(panels, "Enter");
   assert.equal(panels.pickingMacroCursor(), true);
   press(panels, "Enter");
-  assert.match(screenOf(panels)[21], /E5023/);
+  assert.match(screenOf(panels)[21], /E5019/);
 
   type(panels, "12");
   press(panels, "Tab");
@@ -1118,7 +1118,7 @@ test("recording playback controls speed, pause, single-step, and jump", (t) => {
   assert.equal(panels.playback?.paused, true);
   panels.playbackKey("9");
   panels.playbackKey("HostEnter");
-  assert.match(screenOf(panels)[23], /E5026/);
+  assert.match(screenOf(panels)[23], /E5022/);
   assert.equal(panels.playback?.index, 2);
   panels.playbackKey("Backspace");
   assert.equal(panels.screen(24, 80).fields[0]?.value, "");
@@ -1203,7 +1203,7 @@ test("empty recording cannot start playback", () => {
   assert.equal(panels.playback?.paused, true);
   panels.playbackKey("HostEnter");
   assert.equal(panels.playback?.paused, true);
-  assert.match(screenOf(panels)[23], /E5027/);
+  assert.match(screenOf(panels)[23], /E5023/);
   panels.playbackKey("F3");
 });
 
@@ -1322,7 +1322,7 @@ test("a macro step rejects pasted multi-character input", () => {
   panels.open("macro:Single");
   panels.aid("Enter", { "edit:insert": "ab" });
   assert.deepEqual(macros.macros[0].steps, []);
-  assert.match(screenOf(panels)[21], /E5025/);
+  assert.match(screenOf(panels)[21], /E5021/);
 });
 
 test("layout output stays within the terminal grid", () => {
@@ -1346,8 +1346,8 @@ test("layout output stays within the terminal grid", () => {
 
 test("the logon dialog hides the password and closes once logged on", async () => {
   const { panels, calls } = fixture();
-  panels.openLogon("[E9003] DCAS refused the PassTicket request");
-  assert.match(screenOf(panels).join("\n"), /\[E9003\] DCAS refused/);
+  panels.openLogon("[E9001] PassTicket key file could not be read");
+  assert.match(screenOf(panels).join("\n"), /\[E9001\] PassTicket key file/);
 
   press(panels, "MoveCursor1", ["5", "17"]);
   type(panels, "simon");
@@ -1367,14 +1367,14 @@ test("the logon dialog asks for both fields and shows the server's refusal", asy
   press(panels, "MoveCursor1", ["5", "17"]);
   type(panels, "simon");
   press(panels, "Enter");
-  assert.match(screenOf(panels).join("\n"), /\[E5045\]/);
+  assert.match(screenOf(panels).join("\n"), /\[E5040\]/);
   assert.deepEqual(calls.logons, []);
 
   panels.deps.logon = async () => {
-    throw new Error("[E3021] Logon did not finish in time");
+    throw new Error("[E3019] Logon did not finish in time");
   };
   await panels.logon("simon", "wrong");
-  assert.match(screenOf(panels).join("\n"), /\[E3021\] Logon did not finish/);
+  assert.match(screenOf(panels).join("\n"), /\[E3019\] Logon did not finish/);
   assert.match(screenOf(panels)[4] ?? "", /simon/, "the user name stays");
   assert.equal(panels.isOpen(), true);
 });

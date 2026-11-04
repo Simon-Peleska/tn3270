@@ -7,18 +7,17 @@
     "noImplicitAny": true,
     "noImplicitOverride": true,
     "exactOptionalPropertyTypes": false,
-    "target": "ES2023",
+    "target": "ESNext",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2023", "DOM"],
+    "lib": ["ESNext", "DOM"],
     "types": ["node"]
   },
   "include": [
     "server/**/*.js",
     "public/**/*.js",
     "test/**/*.js",
-    "3270/**/*.js",
-    "3270/**/*.mjs"
+    "scripts/**/*.mjs"
   ],
   "exclude": ["node_modules"]
 }

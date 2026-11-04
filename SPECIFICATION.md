@@ -11,12 +11,12 @@ URL sees the same screen live.
 Out of scope for this build: file transfer,
 DBCS / double-width characters, scripting, plain-TELNET (NVT and
 line-mode) hosts, and login/authentication. A host that sends data before
-negotiating TN3270 is dropped with `N1203`.
+negotiating TN3270 is dropped with `E2114`.
 
 ## 2. Session lifecycle
 
 A **session** is one emulator and one host connection: one screen, one host
-connection, one keyboard. The emulator is node3270 (`3270/`), a port of x3270's
+connection, one keyboard. The emulator (`server/emulator.js` and the modules beside it) is a port of x3270's
 `b3270 -json` that runs in the server's own process, on its one thread, beside
 the HTTP and websocket serving.
 
@@ -35,8 +35,8 @@ session's number. Clicking a pane aims the keyboard at it.
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Page opened with no `#fragment`      | A session is created; its id goes into the URL fragment                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Page opened with `#<ids>`            | The fragment is a comma-separated list, one slot per digit (`a,,c` is sessions 1 and 3). Each id is joined if it still exists; one that is gone is reported with `E3001` and a new session is created in its slot                                                                                                                                                                                                                                                                                                            |
-| `Ctrl+N` for an empty slot           | A session is created for that slot and added to the fragment (`E5059` if the server refuses)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Browser reloads or the network drops | The session is untouched. The page shows the disconnect and retries the socket with exponential backoff and jitter. It keeps waiting while the server does not answer. Once the server answers, it reattaches if the session still exists; one the server has reaped is refused with `E3001` and the page creates a new one (`E5014` if that fails). The reconnected page reloads itself, so a server that came back with newer page code is picked up; the fragment still names the same sessions, so it reattaches to them |
+| `Ctrl+N` for an empty slot           | A session is created for that slot and added to the fragment (`E5042` if the server refuses)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Browser reloads or the network drops | The session is untouched. The page shows the disconnect and retries the socket with exponential backoff and jitter. It keeps waiting while the server does not answer. Once the server answers, it reattaches if the session still exists; one the server has reaped is refused with `E3001` and the page creates a new one (`E5010` if that fails). The reconnected page reloads itself, so a server that came back with newer page code is picked up; the fragment still names the same sessions, so it reattaches to them |
 | Last viewer detaches                 | The session is kept alive for `sessions.idleTimeoutMs`, then closed. A viewer attaching inside that window cancels the reaping                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Sharing the URL is how a session is shared: there is no invite step, and sharing
@@ -55,18 +55,18 @@ Anyone else who opens the URL sees nothing but _Waiting for the session's owner
 to let you in_ on the status row, while the owner's status row says
 _alice wants to watch_ with **[Yes]** and **[No]**. The name is the user a
 trusted proxy vouched for (`X-Remote-User`), else the address. Yes lets them in
-as an observer; no sends them away with `E3008`, and their page does not try
+as an observer; no sends them away with `E3007`, and their page does not try
 again on its own. Several requests queue, one on the row at a time.
 
 An observer has an **[Edit]** button, which asks the owner the same way
-(_alice wants to edit_). Yes makes them a controller; no tells them `E3011`.
+(_alice wants to edit_). Yes makes them a controller; no tells them `E3010`.
 Only one guest edits at a time: letting a second one edit takes it from the
-first, who is told `E3012`.
+first, who is told `E3011`.
 
 While guests are in, the owner has **[Stop sharing]**, which sends every guest
-away (`E3009`) and forgets that they were let in, and while one edits,
-**[Stop editing]**, which takes editing back (`E3012`) and leaves them
-watching. A guest trying either, or answering a request, gets `E3010`.
+away (`E3008`) and forgets that they were let in, and while one edits,
+**[Stop editing]**, which takes editing back (`E3011`) and leaves them
+watching. A guest trying either, or answering a request, gets `E3009`.
 
 The `hello` hands every viewer a pass, which the page keeps per tab (in
 `sessionStorage`, never in the URL) and sends back when it reconnects. A reload
@@ -196,7 +196,7 @@ stays underneath it.
   lists the PF keys the screen answers to. Nothing else on the screen is
   there to explain it.
 - A message is a refused command or a bad value, shown with its error code
-  (`[E5016] D does nothing on Screen size`). It stays until the next Enter.
+  (`[E5012] D does nothing on Screen size`). It stays until the next Enter.
 - Every list line has a **one-cell input field** in front of it. You type a
   line command there and press Enter:
 
@@ -209,7 +209,7 @@ stays underneath it.
   | `K`    | Kill: end a session you own, on Sessions                     |
 
   The letter can be either case. A line only takes the letters that make
-  sense for it; any other letter gets `E5016` and changes nothing. Letters on
+  sense for it; any other letter gets `E5012` and changes nothing. Letters on
   several lines run top to bottom on one Enter. On Settings, `E` on Theme,
   Font, Screen size or Field background opens that setting's list, and `S`
   there picks one and comes back. `S` on Macros or Recorder, at the end of
@@ -241,7 +241,7 @@ The Sessions page lists open sessions. `J` opens one in a new tab. `E` opens
 one in a new tab and asks its owner for editing rights after the owner admits
 the new viewer; it does not bypass either approval. `K` is offered only beside
 sessions this browser owns; the server also checks the owner's private session
-pass before ending one. Other viewers are disconnected with `E3015` and do not
+pass before ending one. Other viewers are disconnected with `E3014` and do not
 reconnect to a terminated session.
 
 **Keys.** A panel has no keyboard of its own. It answers to the 3270 commands
@@ -259,7 +259,7 @@ rebinding one rebinds it in both places.
 **Command line words**: `=n`, `END`/`EXIT`/`CANCEL`/`CAN` (back),
 `RETURN`/`MENU`, and `RESET`. `RESET` resets every look-and-feel setting on
 Settings, the whole keymap on Keys, and one command's keys on that command's
-screen. Any other word gets `E5015`.
+screen. Any other word gets `E5011`.
 
 Settings and keys are saved in the browser as the difference from the
 defaults, so a default changed in a later version still reaches everything the
@@ -340,8 +340,8 @@ Names travel in upper case, without quotes, as `HLQ.NAME` or `HLQ.NAME(MEMBER)`.
 A `resolveDatasets` the editor does not answer within 15 s leaves its names
 unknown — not underlined — and they are asked about again with the next paint;
 it is not an error, since a repo the editor has just opened can take that long.
-An `error` answer to it is `E5063`. An `openDataset` with no answer within 5 s is
-`E5062`, and an `error` answer is `E5061`. The editor's own code (VS Code's
+An `error` answer to it is `E5046`. An `openDataset` with no answer within 5 s is
+`E5045`, and an `error` answer is `E5044`. The editor's own code (VS Code's
 `TERM0xxE`) is part of the message shown, so both sides' logs can be found.
 
 A `rest` request is a REST post (§6, HTTP) the page makes for the editor, since the
@@ -349,8 +349,8 @@ page is signed in to the server and the editor may not be: the server's REST
 list of actions is the only one, so the editor can read the screen and type,
 nothing more. Its `result` is the post's JSON body for a `200` or a `400`, a
 failing action answering as s3270 does; any other answer is an `error` with the
-server's code, such as `E7012`. The page runs it only on a session it controls,
-`E5064` otherwise, and `E5065` when the post does not reach the server.
+server's code, such as `E7008`. The page runs it only on a session it controls,
+`E5047` otherwise, and `E5048` when the post does not reach the server.
 
 ## 5. Keyboard
 
@@ -488,7 +488,7 @@ more, including actions that read files and run programs, so
 `server/protocol.js` holds a strict allow-list rather than a pass-through. An
 action outside it is refused with `E4002` and never reaches the emulator. The
 REST interface keeps its own list in `server/rest.js`, the reading actions
-(`Ascii`, `Query`, `ReadBuffer`…) and the keys, and refuses the rest with `E7012`.
+(`Ascii`, `Query`, `ReadBuffer`…) and the keys, and refuses the rest with `E7008`.
 
 ## 6. Wire protocol
 
@@ -505,9 +505,9 @@ array of them when one moment produced several (a paint and the status with it):
 {"type":"paint","full":false,"color":true,"rows":[{"row":1,"runs":[{"col":3,"text":"____","fg":"red","gr":"underline","editable":true}]}],"cursor":{"row":1,"col":8,"on":true}}
 {"type":"status","connection":"connected-tn3270e","host":"mainframe:23","lock":"system","insert":false,"typeahead":false,"role":"controller","owner":true,"guests":1,"editor":null,"requests":[{"viewer":"ab12cd34","name":"alice","kind":"watch"}],"editRequested":false}
 {"type":"waiting"}
-{"type":"refused","code":"E3008","message":"bob did not let you in."}
+{"type":"refused","code":"E3007","message":"bob did not let you in."}
 {"type":"error","code":"E3006","message":"This session is being controlled by someone else."}
-{"type":"logon","code":"E9003","message":"DCAS refused the PassTicket request: …"}
+{"type":"logon","code":"E9001","message":"PassTicket key file could not be read: …"}
 ```
 
 `logon` goes to the owner when single sign-on failed, and opens the logon
@@ -557,11 +557,11 @@ paint to a grid of the wrong size.
 
 | Method   | Path                                                       | Result                                                                                                                                                                                                                                                                                                                                                                                                        |
 | -------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`   | `/api/sessions`                                            | Creates a session → `201 {id, rows, cols}`; an optional body `{model, oversize}` sets the size it starts at, `400 E3017` if either is invalid. An oversize that does not fit the model is dropped for the model's own size                                                                                                                                                                                    |
+| `POST`   | `/api/sessions`                                            | Creates a session → `201 {id, rows, cols}`; an optional body `{model, oversize}` sets the size it starts at, `400 E3015` if either is invalid. An oversize that does not fit the model is dropped for the model's own size                                                                                                                                                                                    |
 | `GET`    | `/api/sessions`                                            | Lists sessions → `{sessions:[{id, startedAt, startedBy}]}`                                                                                                                                                                                                                                                                                                                                                    |
-| `DELETE` | `/api/sessions/<id>`                                       | Ends the session with its owner's `x-session-pass` → `204`; otherwise `403 E3014`                                                                                                                                                                                                                                                                                                                             |
-| `POST`   | `/api/sessions/<id>/logon`                                 | Logs on by hand with the owner's `x-session-pass` and a body `{user, password}` → `204` once the host shows `logon.doneText`; `403 E3019`, `400 E3025`, `404 E3024` when no logon is configured, `409 E3026`/`E3022`, `504 E3020`/`E3021`                                                                                                                                                                     |
-| `GET`    | `/api/sessions/<id>/3270/rest/{text,stext,json}/<actions>` | Runs s3270 actions on the session and answers exactly as `s3270 -httpd` does: `200`, or `400` with the failing action's error. `POST …/3270/rest/post` takes the actions as a `text/plain` or `application/json` body. Only reading the screen and typing; any other known action is `403 E7012`. A session started with an `X-Remote-User` answers only calls carrying the same name, others get `403 E7013` |
+| `DELETE` | `/api/sessions/<id>`                                       | Ends the session with its owner's `x-session-pass` → `204`; otherwise `403 E3013`                                                                                                                                                                                                                                                                                                                             |
+| `POST`   | `/api/sessions/<id>/logon`                                 | Logs on by hand with the owner's `x-session-pass` and a body `{user, password}` → `204` once the host shows `logon.doneText`; `403 E3017`, `400 E3023`, `404 E3022` when no logon is configured, `409 E3024`/`E3020`, `504 E3018`/`E3019`                                                                                                                                                                     |
+| `GET`    | `/api/sessions/<id>/3270/rest/{text,stext,json}/<actions>` | Runs s3270 actions on the session and answers exactly as `s3270 -httpd` does: `200`, or `400` with the failing action's error. `POST …/3270/rest/post` takes the actions as a `text/plain` or `application/json` body. Only reading the screen and typing; any other known action is `403 E7008`. A session started with an `X-Remote-User` answers only calls carrying the same name, others get `403 E7009` |
 | `GET`    | `/api/userdata/<key>`                                      | One of those four, `null` if never saved; `404 E8007` for any other key                                                                                                                                                                                                                                                                                                                                       |
 | `PUT`    | `/api/userdata/<key>`                                      | Replaces one of those four with the JSON body → `204`; `404 E8004`, `400 E8006`, `413 E8005`                                                                                                                                                                                                                                                                                                                  |
 | `GET`    | `/`, `/index.html`                                         | The page, with this user's font preload, theme background and `{data:{settings, macros, keymap}}` (or `{error:{code, message}}`) written into it; never cached                                                                                                                                                                                                                                                |
@@ -579,28 +579,27 @@ for a key, the page sends what an older version saved in the browser.
 `config.jsonc`, overridable with the `TN3270_CONFIG` environment variable. JSONC:
 `//` and `/* */` comments and trailing commas are accepted.
 
-| Setting                         | Default                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `server.host`                   | `127.0.0.1`                            | Listen address                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `server.port`                   | `8017`                                 | Listen port                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `emulator.model`                | `2`                                    | 3270 model a session starts on, 2–5; changeable from the settings panel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `emulator.defaultHost`          | `null`                                 | Connect new sessions here; `null` starts disconnected                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `emulator.settings`             | `{"nopSeconds": 60, "saveLines": 0}`   | node3270's options, which are x3270's resources under the same names, each with a value of its default's type; anything else stops the start with `E1005` or `E1003`. `nopSeconds` sends a TELNET NOP after that many quiet seconds, so a firewall or NAT never drops the host connection as idle; `0` turns it off. `saveLines` is the scrollback, which the page never shows                                                                                                                                                                                    |
-| `sessions.maxSessions`          | `16`                                   | Refuses more with `E3002`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `sessions.maxViewersPerSession` | `8`                                    | Refuses more with `E3003`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `sessions.idleTimeoutMs`        | `300000`                               | Viewer-less session lifetime; `0` disables reaping                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `security.allowedHosts`         | `[]`                                   | Empty = any host. An entry with a port matches exactly; without one, any port on that host                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `security.trustProxyHeaders`    | `false`                                | Take the client's address from `X-Forwarded-For` and their name from `X-Remote-User`. Only with a reverse proxy in front that sets both                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `logon.readyText`               | `""`                                   | Text on the host's sign-on screen; a logon waits for it before typing user, Tab, password, Enter                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `logon.doneText`                | `""`                                   | Text on the screen a finished logon lands on. Until it shows, or the logon fails, viewers see no host screen and input is refused with `E3018`                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `logon.timeoutMs`               | `30000`                                | How long each of those two waits, and the DCAS exchange, may take                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `logon.sso`                     | `false`                                | Turns single sign-on on. Off, `logon.dcas` and `logon.passticket` are ignored and only the logon by hand remains                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `logon.dcas`                    | `null`                                 | Single sign-on on connect: `{host, port (8990), applid, certFile, keyFile, caFile}`. The `X-Remote-User` name, upper-cased, is typed with a PassTicket from z/OS DCAS. Only used with `logon.sso` on, and only when this, both texts and `security.trustProxyHeaders` are complete; otherwise `E1009` names what is missing. Any failure gives the owner the logon dialog                                                                                                                                                                                         |
-| `logon.passticket`              | `null`                                 | In place of `logon.dcas`, when its `keyFile` is set: `{applid, keyFile, type ("legacy")}`. The PassTicket is made here with IBM's generator algorithm from the application's PTKTDATA `SSIGNON` key, held in `keyFile` as hex — 16 digits for `type` `legacy` (a `KEYMASKED` or `KEYENCRYPTED` key), 64 to 512 for an enhanced key of `TYPE(UPPER)` or `TYPE(MIXED)`, `type` `upper` or `mixed`. The file is read on every logon; one that cannot be read is `E9006`, one that does not hold such a key `E9007`. RACF must keep GMT, as the ticket holds the time |
-| `logLevel`                      | `info`                                 | `debug` logs every action run and the emulator's own debug lines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `logFile`                       | `../tn3270-data/log/tn3270-{port}.log` | Kept as well as stderr, and rolled over to `<logFile>.1`; `""` is stderr only. `{port}` becomes `server.port`, so two instances never roll over one file                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `logMaxBytes`                   | `10485760`                             | Size at which the log rolls over, so the pair is never more than twice this                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `userDataFile`                  | `../tn3270-data/userdata.sqlite`       | SQLite file holding every user's settings, keymap, macros and recordings. Servers on one machine may share it, as blue and green do during a deploy; not on a network filesystem                                                                                                                                                                                                                                                                                                                                                                                  |
+| Setting                         | Default                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server.host`                   | `127.0.0.1`                            | Listen address                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `server.port`                   | `8017`                                 | Listen port                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `emulator.model`                | `2`                                    | 3270 model a session starts on, 2–5; changeable from the settings panel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `emulator.defaultHost`          | `null`                                 | Connect new sessions here; `null` starts disconnected                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `emulator.settings`             | `{"nopSeconds": 60, "saveLines": 0}`   | The emulator's options, which are x3270's resources under the same names, each with a value of its default's type; anything else stops the start with `E1005` or `E1003`. `nopSeconds` sends a TELNET NOP after that many quiet seconds, so a firewall or NAT never drops the host connection as idle; `0` turns it off. `saveLines` is the scrollback, which the page never shows                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `sessions.maxSessions`          | `16`                                   | Refuses more with `E3002`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `sessions.maxViewersPerSession` | `8`                                    | Refuses more with `E3003`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `sessions.idleTimeoutMs`        | `300000`                               | Viewer-less session lifetime; `0` disables reaping                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `security.allowedHosts`         | `[]`                                   | Empty = any host. An entry with a port matches exactly; without one, any port on that host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `security.trustProxyHeaders`    | `false`                                | Take the client's address from `X-Forwarded-For` and their name from `X-Remote-User`. Only with a reverse proxy in front that sets both                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `logon.readyText`               | `""`                                   | Text on the host's sign-on screen; a logon waits for it before typing user, Tab, password, Enter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `logon.doneText`                | `""`                                   | Text on the screen a finished logon lands on. Until it shows, or the logon fails, viewers see no host screen and input is refused with `E3016`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `logon.timeoutMs`               | `30000`                                | How long each of those two waits may take                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `logon.sso`                     | `false`                                | Turns single sign-on on. Off, `logon.passticket` is ignored and only the logon by hand remains                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `logon.passticket`              | `null`                                 | Single sign-on on connect: `{applid, keyFile, type ("legacy")}`. The `X-Remote-User` name, upper-cased, is typed with a PassTicket made here with IBM's generator algorithm from the application's PTKTDATA `SSIGNON` key, held in `keyFile` as hex — 16 digits for `type` `legacy` (a `KEYMASKED` or `KEYENCRYPTED` key), 64 to 512 for an enhanced key of `TYPE(UPPER)` or `TYPE(MIXED)`, `type` `upper` or `mixed`. Only used with `logon.sso` on, and only when this, both texts and `security.trustProxyHeaders` are complete; otherwise `E1009` names what is missing. The file is read on every logon; one that cannot be read is `E9001`, one that does not hold such a key `E9002`. RACF must keep GMT, as the ticket holds the time. Any failure gives the owner the logon dialog |
+| `logLevel`                      | `info`                                 | `debug` logs every action run and the emulator's own debug lines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `logFile`                       | `../tn3270-data/log/tn3270-{port}.log` | Kept as well as stderr, and rolled over to `<logFile>.1`; `""` is stderr only. `{port}` becomes `server.port`, so two instances never roll over one file                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `logMaxBytes`                   | `10485760`                             | Size at which the log rolls over, so the pair is never more than twice this                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `userDataFile`                  | `../tn3270-data/userdata.sqlite`       | SQLite file holding every user's settings, keymap, macros and recordings. Servers on one machine may share it, as blue and green do during a deploy; not on a network filesystem                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## 8. Error codes
 
@@ -608,131 +607,268 @@ Every code is fixed for the lifetime of the project and appears both in the log
 and in the page. The blocks are subsystems, and a code belongs to the subsystem
 that decides it is an error rather than to the file that throws it: `E1xxx`
 config, `E2xxx` the emulator, `E3xxx` session, `E4xxx` client messages, `E5xxx`
-browser, `E6xxx` server transport, `E7xxx` REST, `E8xxx` user data, `E9xxx` single sign-on. Retired codes — `E2001`–`E2003` and `E2006`
-of the old b3270 child process, `E2007` of the old emulator thread pool, `E3016` of the old session worker threads, `E5006` of the first several sessions in one page (now `E5059`), `E3029`, `E3030` and `E5047`–`E5058` of the data set transfers, `E7001`–`E7004` of the old REST proxy — are not reused.
+browser, `E6xxx` server transport, `E7xxx` REST, `E8xxx` user data, `E9xxx` single sign-on. The emulator's codes come in blocks: `E21xx` connection, `E22xx` host data stream, `E23xx` keyboard and actions, `E24xx` printer, `E29xx` emulator settings.
 
-| Code    | Meaning                                                  |
-| ------- | -------------------------------------------------------- |
-| `E1001` | Config file could not be read                            |
-| `E1002` | Config file is not valid JSONC                           |
-| `E1003` | Config value has the wrong type                          |
-| `E1004` | Config value is out of range                             |
-| `E1005` | Config setting is not an emulator setting                |
-| `E1006` | Code page is in the wrong config section                 |
-| `E1007` | Config section was renamed (`b3270` is now `emulator`)   |
-| `E1009` | Single sign-on is off: its config is incomplete          |
-| `E2004` | Emulator reported a protocol error                       |
-| `E2005` | Emulator action failed                                   |
-| `E3001` | Session not found                                        |
-| `E3002` | Session limit reached                                    |
-| `E3003` | Session has too many viewers                             |
-| `E3004` | Screen indication referenced a cell outside the screen   |
-| `E3005` | Host address is not allowed by config                    |
-| `E3006` | Input rejected: viewer is an observer                    |
-| `E3008` | The session's owner did not let the viewer in            |
-| `E3009` | The session's owner stopped sharing it                   |
-| `E3010` | Only the session's owner may answer or stop sharing      |
-| `E3011` | The session's owner did not let the viewer edit          |
-| `E3012` | The session's owner took editing back                    |
-| `E3013` | Session input queue is full                              |
-| `E3014` | Only the session's owner may terminate it                |
-| `E3015` | Session terminated by its owner                          |
-| `E3017` | Session size asked for is not valid                      |
-| `E3018` | Input waits until the logon has finished                 |
-| `E3019` | Only the session's owner may log on                      |
-| `E3020` | Logon screen did not appear in time                      |
-| `E3021` | Logon did not finish in time                             |
-| `E3022` | Not connected to the host for the logon                  |
-| `E3023` | No user name to sign on with: the proxy sent none        |
-| `E3024` | Logon is not configured                                  |
-| `E3025` | Logon request is not valid                               |
-| `E3026` | A logon is already running                               |
-| `E3027` | Logon could not be typed                                 |
-| `E3028` | Session closed during the logon                          |
-| `E4001` | WebSocket message was not valid JSON                     |
-| `E4002` | WebSocket message had an unknown type                    |
-| `E4003` | Pasted text is too large to type into a screen           |
-| `E4004` | Oversize screen has more cells than b3270 can hold       |
-| `E4005` | Typed text is too large for one input                    |
-| `E5001` | Terminal renderer failed to initialise                   |
-| `E5002` | WebSocket connection to the server failed                |
-| `E5003` | Settings could not be read from the server               |
-| `E5004` | Settings could not be saved on the server                |
-| `E5005` | Clipboard could not be read for a Shift+Insert paste     |
-| `E5008` | Macros could not be read from the server                 |
-| `E5009` | Macros could not be saved on the server                  |
-| `E5011` | The keymap could not be saved on the server              |
-| `E5013` | The keymap could not be read from the server             |
-| `E5014` | A dropped session could not be restarted                 |
-| `E5015` | A panel command is not known here                        |
-| `E5016` | A line command is not available on this line             |
-| `E5017` | Font size is outside the allowed range                   |
-| `E5018` | A key name is not recognized                             |
-| `E5019` | Connect was asked for without a host                     |
-| `E5020` | A macro was given a blank name                           |
-| `E5021` | Field background must be Y or N                          |
-| `E5022` | Force max font size must be Y or N                       |
-| `E5023` | Macro cursor position is invalid                         |
-| `E5024` | A macro step must be one key                             |
-| `E5025` | A macro step cannot be typed as free text                |
-| `E5026` | Recording step number is invalid                         |
-| `E5027` | Recording has no steps                                   |
-| `E5028` | Recordings could not be saved                            |
-| `E5029` | Recordings could not be read                             |
-| `E5030` | Recording could not be imported                          |
-| `E5031` | Recording file could not be read                         |
-| `E5032` | Open sessions could not be loaded                        |
-| `E5033` | No character was selected                                |
-| `E5034` | Character code is not two hex digits                     |
-| `E5035` | Character is not printable in this code page             |
-| `E5036` | A recording was given a blank name                       |
-| `E5037` | Server sent a malformed WebSocket message                |
-| `E5038` | First terminal session could not be opened               |
-| `E5039` | Session could not be terminated                          |
-| `E5040` | No saved recording is available to repeat                |
-| `E5041` | No macro has the number given on the command line        |
-| `E5043` | Page carries no saved settings from the server           |
-| `E5044` | Logon could not be sent to the server                    |
-| `E5045` | Logon needs a user name and a password                   |
-| `E5059` | Another terminal session could not be opened             |
-| `E5060` | The sessions for a layout could not be opened            |
-| `E5061` | The editor could not open a data set                     |
-| `E5062` | The editor did not answer a request to open a data set   |
-| `E5063` | The editor could not look up the data sets on the screen |
-| `E5064` | The editor may only type on a session this page controls |
-| `E5065` | The editor's actions did not reach the server            |
-| `E6001` | Static file not found                                    |
-| `E6002` | WebSocket upgrade path is not a session                  |
-| `E6003` | WebSocket closed unexpectedly                            |
-| `E6004` | Server could not start                                   |
-| `E6005` | Log file could not be opened                             |
-| `E6006` | Log file could not be written or rolled over             |
-| `E6010` | Viewer is too slow to receive the screen                 |
-| `E6011` | Page has no place for the user's settings                |
-| `E7005` | REST path is not one s3270 serves                        |
-| `E7006` | REST post needs the POST method                          |
-| `E7007` | REST post body must be text/plain or application/json    |
-| `E7008` | REST call failed                                         |
-| `E7009` | REST path is not valid percent-encoding                  |
-| `E7010` | REST actions could not be run                            |
-| `E7011` | REST post body is too large                              |
-| `E7012` | REST action is not one a REST call may run               |
-| `E7013` | REST call is not from the user who started the session   |
-| `E8001` | User data database could not be opened                   |
-| `E8002` | User data could not be read                              |
-| `E8003` | User data could not be saved                             |
-| `E8004` | User data key is not one the server keeps                |
-| `E8005` | User data is too large to save                           |
-| `E8006` | User data to save is not valid JSON                      |
-| `E8007` | User data key to read is not one the server keeps        |
-| `E9001` | DCAS could not be reached                                |
-| `E9002` | DCAS did not answer in time                              |
-| `E9003` | DCAS refused the PassTicket request                      |
-| `E9004` | DCAS answer was not understood                           |
-| `E9005` | DCAS certificate files could not be read                 |
-| `E9006` | PassTicket key file could not be read                    |
-| `E9007` | PassTicket key is not valid                              |
-| `E0000` | An error with no code of its own; see the log            |
+| Code    | Meaning                                                        |
+| ------- | -------------------------------------------------------------- |
+| `E1001` | Config file could not be read                                  |
+| `E1002` | Config file is not valid JSONC                                 |
+| `E1003` | Config value has the wrong type                                |
+| `E1004` | Config value is out of range                                   |
+| `E1005` | Config setting is not an emulator setting                      |
+| `E1006` | Code page is in the wrong config section                       |
+| `E1007` | Config section was renamed                                     |
+| `E1008` | Vendored ws does not match package-lock.json                   |
+| `E1009` | Single sign-on is off: its config is incomplete                |
+| `E2001` | Emulator reported a protocol error                             |
+| `E2002` | Emulator action failed                                         |
+| `E2003` | Screen size change failed                                      |
+| `E2101` | Already connected                                              |
+| `E2102` | Connection to the host failed                                  |
+| `E2103` | Host data ended the session                                    |
+| `E2104` | TLS connection to the host failed                              |
+| `E2105` | Session closed while waiting                                   |
+| `E2106` | Open could not connect                                         |
+| `E2107` | Connection closed before the keyboard unlocked                 |
+| `E2108` | Open was given a host it cannot read                           |
+| `E2109` | Open host prefixes are not supported, ignored                  |
+| `E2110` | Open was given an invalid port                                 |
+| `E2111` | TLS CA file could not be read                                  |
+| `E2112` | None of the LUs could be connected                             |
+| `E2113` | Gave up on TN3270E                                             |
+| `E2114` | Host does not speak TN3270                                     |
+| `E2115` | Open was given an empty host name                              |
+| `E2201` | Host sent an unknown 3270 command                              |
+| `E2202` | Write record too short: missing write flags                    |
+| `E2203` | Write record too short: missing SF attributes                  |
+| `E2204` | Write record too short: missing SBA address                    |
+| `E2205` | SBA address is outside the screen                              |
+| `E2206` | Write record too short: missing RA address                     |
+| `E2207` | RA address is outside the screen                               |
+| `E2208` | Write record too short: missing RA character                   |
+| `E2209` | Write record too short: missing RA GE character                |
+| `E2210` | Write record too short: missing EUA address                    |
+| `E2211` | EUA address is outside the screen                              |
+| `E2212` | Write record too short: missing GE character                   |
+| `E2213` | Write record too short: missing MF count                       |
+| `E2214` | Write record too short: missing MF attribute                   |
+| `E2215` | Write record too short: missing SFE count                      |
+| `E2216` | Write record too short: missing SFE attribute                  |
+| `E2217` | Write record too short: missing SA attribute                   |
+| `E2218` | Invalid format control order in a DBCS field                   |
+| `E2219` | Double SI                                                      |
+| `E2220` | SI without SO                                                  |
+| `E2221` | Write record ends after a DBCS NUL order                       |
+| `E2222` | Invalid DBCS control character                                 |
+| `E2223` | Write record ends inside a DBCS character                      |
+| `E2224` | Invalid DBCS character                                         |
+| `E2225` | Structured field too short for its length                      |
+| `E2226` | Structured field length too small                              |
+| `E2227` | Structured field length exceeds the message                    |
+| `E2228` | Unsupported structured field                                   |
+| `E2229` | EOR received outside 3270 mode, ignored                        |
+| `E2230` | Invalid NEW-ENVIRON SEND request, ignored                      |
+| `E2231` | BIND default size above the maximum, ignored                   |
+| `E2232` | BIND default size below the minimum, ignored                   |
+| `E2233` | BIND alternate size above the maximum, ignored                 |
+| `E2234` | BIND alternate size below the minimum, ignored                 |
+| `E2235` | File transfer data with no transfer in progress                |
+| `E2301` | PF key number is invalid                                       |
+| `E2302` | PA key number is invalid                                       |
+| `E2303` | Cursor offset is invalid                                       |
+| `E2304` | String() escape is not supported                               |
+| `E2305` | String() has an unknown character after \\p                    |
+| `E2306` | String() has an unknown character after \\pf or \\pa           |
+| `E2307` | String() is missing hex digits after \\x or \\e                |
+| `E2308` | String() is missing data after a backslash                     |
+| `E2309` | Cursor row is invalid                                          |
+| `E2310` | Cursor column is invalid                                       |
+| `E2311` | Action has no implementation                                   |
+| `E2312` | Action is unknown                                              |
+| `E2313` | Keyboard locked: operator error                                |
+| `E2314` | String() canceled by a locked keyboard                         |
+| `E2315` | Cursor row is past the bottom                                  |
+| `E2316` | Cursor column is past the right edge                           |
+| `E2317` | String() ended by an earlier error                             |
+| `E2318` | Scroll() set value is invalid                                  |
+| `E2319` | Scroll() arguments are invalid                                 |
+| `E2320` | Scroll() has the wrong number of arguments                     |
+| `E2321` | Query has the wrong number of arguments                        |
+| `E2322` | Query parameter is unknown                                     |
+| `E2323` | Query parameter is ambiguous                                   |
+| `E2324` | Text to type is invalid                                        |
+| `E2325` | Reconnect is not possible                                      |
+| `E2326` | Key name is unknown                                            |
+| `E2327` | Disconnect() takes no arguments                                |
+| `E2328` | Quit() has too many arguments                                  |
+| `E2329` | Keyboard was in operator error before String() typed           |
+| `E2330` | String() typing caused an operator error                       |
+| `E2331` | Dup() or FieldMark() has too many arguments                    |
+| `E2332` | Dup() or FieldMark() parameter is invalid                      |
+| `E2333` | MonoCase() takes no arguments                                  |
+| `E2334` | CircumNot() takes no arguments                                 |
+| `E2335` | Screen read action takes no arguments                          |
+| `E2336` | Screen read has the wrong number of arguments                  |
+| `E2337` | Screen read row is invalid                                     |
+| `E2338` | Screen read column is invalid                                  |
+| `E2339` | Screen read argument is invalid                                |
+| `E2340` | Field read on an unformatted screen                            |
+| `E2341` | ReadBuffer() parameter is invalid                              |
+| `E2342` | ReadBuffer(field) on an unformatted screen                     |
+| `E2401` | Printer connection failed                                      |
+| `E2402` | Host does not support TN3270E for the printer                  |
+| `E2403` | Host refused the printer's LU                                  |
+| `E2404` | Printer record too short, ignored                              |
+| `E2901` | Code page is unknown                                           |
+| `E2902` | Model is unknown                                               |
+| `E2903` | Oversize is not COLSxROWS                                      |
+| `E2904` | Oversize is smaller than the model or too big                  |
+| `E2905` | Model value is invalid                                         |
+| `E2906` | Oversize value is invalid                                      |
+| `E2907` | Oversize has zero columns                                      |
+| `E2908` | Model or oversize cannot change while connected                |
+| `E2909` | Setting name is unknown                                        |
+| `E2910` | nopSeconds value is invalid                                    |
+| `E2911` | Tracing is not supported                                       |
+| `E2912` | scriptPort is not supported                                    |
+| `E2913` | proxy is not supported                                         |
+| `E2914` | Toggle() can only set one value                                |
+| `E2915` | Last setting has no value                                      |
+| `E2916` | Setting has no value                                           |
+| `E2917` | Toggle value is not true or false                              |
+| `E2918` | Deferred Set() failed                                          |
+| `E2919` | Oversize has zero rows                                         |
+| `E2920` | Oversize exceeds the protocol limit                            |
+| `E2921` | Oversize has fewer columns than the model                      |
+| `E2922` | Oversize has fewer rows than the model                         |
+| `E2923` | extendedDataStream value is invalid                            |
+| `E2924` | Setting cannot change while connected                          |
+| `E2925` | Setting value is not true or false                             |
+| `E2926` | ftBufferSize value is invalid                                  |
+| `E2927` | confDir cannot be set                                          |
+| `E2928` | reconnect value is not true or false                           |
+| `E2929` | retry value is not true or false                               |
+| `E2930` | oerrLock value is not true or false                            |
+| `E2931` | unlockDelay value is not true or false                         |
+| `E2932` | unlockDelayMs value is invalid                                 |
+| `E2933` | saveLines value is invalid                                     |
+| `E2934` | httpd is not supported                                         |
+| `E2935` | termName cannot change while connected                         |
+| `E2936` | lineMode can only change in NVT mode                           |
+| `E2937` | noTelnetInputMode value is invalid                             |
+| `E2938` | bindLimit value is not true or false                           |
+| `E2939` | wrongTerminalName value is not true or false                   |
+| `E2940` | contentionResolution value is not true or false                |
+| `E2941` | tls992 value is not true or false                              |
+| `E2942` | preferIpv4 or preferIpv6 value is not true or false            |
+| `E2943` | Host code page is unknown                                      |
+| `E3001` | Session not found                                              |
+| `E3002` | Session limit reached                                          |
+| `E3003` | Session has too many viewers                                   |
+| `E3004` | Screen indication referenced a cell outside the screen         |
+| `E3005` | Host address is not allowed by config                          |
+| `E3006` | Input rejected: viewer is an observer                          |
+| `E3007` | The session's owner did not let the viewer in                  |
+| `E3008` | The session's owner stopped sharing it                         |
+| `E3009` | Only the session's owner may answer requests or stop sharing   |
+| `E3010` | The session's owner did not let the viewer edit                |
+| `E3011` | The session's owner took editing back                          |
+| `E3012` | Session input queue is full                                    |
+| `E3013` | Only the session's owner may terminate it                      |
+| `E3014` | Session terminated by its owner                                |
+| `E3015` | Session size asked for is not valid                            |
+| `E3016` | Input waits until the logon has finished                       |
+| `E3017` | Only the session's owner may log on                            |
+| `E3018` | Logon screen did not appear in time                            |
+| `E3019` | Logon did not finish in time                                   |
+| `E3020` | Not connected to the host for the logon                        |
+| `E3021` | No user name to sign on with: the proxy sent none              |
+| `E3022` | Logon is not configured                                        |
+| `E3023` | Logon request is not valid                                     |
+| `E3024` | A logon is already running                                     |
+| `E3025` | Logon could not be typed                                       |
+| `E3026` | Session closed during the logon                                |
+| `E4001` | WebSocket message was not valid JSON                           |
+| `E4002` | WebSocket message had an unknown type                          |
+| `E4003` | Pasted text is too large to type into a screen                 |
+| `E4004` | Oversize screen has more cells than b3270 can hold             |
+| `E4005` | Typed text is too large for one input                          |
+| `E5001` | Terminal renderer failed to initialise                         |
+| `E5002` | WebSocket connection to the server failed                      |
+| `E5003` | Settings could not be read from the server                     |
+| `E5004` | Settings could not be saved on the server                      |
+| `E5005` | Clipboard could not be read for a Shift+Insert paste           |
+| `E5006` | Macros could not be read from the server                       |
+| `E5007` | Macros could not be saved on the server                        |
+| `E5008` | The keymap could not be saved on the server                    |
+| `E5009` | The keymap could not be read from the server                   |
+| `E5010` | A dropped session could not be restarted                       |
+| `E5011` | A panel's command line held a command that panel does not know |
+| `E5012` | A line command was typed on a line that does not take it       |
+| `E5013` | The text size is not a whole number in range                   |
+| `E5014` | A key was named that no key is called                          |
+| `E5015` | Connect was asked for with no host to connect to               |
+| `E5016` | A macro was given a blank name                                 |
+| `E5017` | Field background must be Y or N                                |
+| `E5018` | Force max font size must be Y or N                             |
+| `E5019` | Macro cursor position is invalid                               |
+| `E5020` | A macro step must be one key                                   |
+| `E5021` | A macro step cannot be typed as free text                      |
+| `E5022` | Recording step number is invalid                               |
+| `E5023` | Recording has no steps                                         |
+| `E5024` | Recordings could not be saved on the server                    |
+| `E5025` | Recordings could not be read from the server                   |
+| `E5026` | Recording could not be imported                                |
+| `E5027` | Recording file could not be read                               |
+| `E5028` | Open sessions could not be loaded                              |
+| `E5029` | No character was selected                                      |
+| `E5030` | Character code is not two hex digits                           |
+| `E5031` | Character is not printable in this code page                   |
+| `E5032` | A recording was given a blank name                             |
+| `E5033` | Server sent a malformed WebSocket message                      |
+| `E5034` | First terminal session could not be opened                     |
+| `E5035` | Session could not be terminated                                |
+| `E5036` | No saved recording is available to repeat                      |
+| `E5037` | No macro has the number given on the command line              |
+| `E5038` | Page carries no saved settings from the server                 |
+| `E5039` | Logon could not be sent to the server                          |
+| `E5040` | Logon needs a user name and a password                         |
+| `E5041` | User data another tab saved could not be read                  |
+| `E5042` | Another terminal session could not be opened                   |
+| `E5043` | The sessions for a layout could not be opened                  |
+| `E5044` | The editor could not open a data set                           |
+| `E5045` | The editor did not answer a request to open a data set         |
+| `E5046` | The editor could not look up the data sets on the screen       |
+| `E5047` | The editor may only type on a session this page controls       |
+| `E5048` | The editor's actions did not reach the server                  |
+| `E6001` | Static file not found                                          |
+| `E6002` | WebSocket upgrade path is not a session                        |
+| `E6003` | WebSocket closed unexpectedly                                  |
+| `E6004` | Server could not start                                         |
+| `E6005` | Log file could not be opened                                   |
+| `E6006` | Log file could not be written or rolled over                   |
+| `E6007` | Viewer is too slow to receive the screen                       |
+| `E6008` | Page has no place for the user's settings                      |
+| `E7001` | REST path is not one s3270 serves                              |
+| `E7002` | REST post needs the POST method                                |
+| `E7003` | REST post body must be text/plain or application/json          |
+| `E7004` | REST call failed                                               |
+| `E7005` | REST path is not valid percent-encoding                        |
+| `E7006` | REST actions could not be run                                  |
+| `E7007` | REST post body is too large                                    |
+| `E7008` | REST action is not one a REST call may run                     |
+| `E7009` | REST call is not from the user who started the session         |
+| `E7010` | REST actions have a syntax error                               |
+| `E8001` | User data database could not be opened                         |
+| `E8002` | User data could not be read                                    |
+| `E8003` | User data could not be saved                                   |
+| `E8004` | User data key is not one the server keeps                      |
+| `E8005` | User data is too large to save                                 |
+| `E8006` | User data to save is not valid JSON                            |
+| `E8007` | User data key to read is not one the server keeps              |
+| `E9001` | PassTicket key file could not be read                          |
+| `E9002` | PassTicket key is not valid                                    |
+| `E0000` | An error with no code of its own; see the log                  |
 
 Errors are shown as a dismissible bar at the top of the page. The page is never
 navigated away from.
@@ -740,7 +876,7 @@ navigated away from.
 ## 9. Running it
 
 ```bash
-nix develop            # node, typescript, and X11-free b3270 and s3270 for node3270's comparison tests
+nix develop            # node, typescript, and X11-free b3270 and s3270 for the emulator's comparison tests
 npm install
 npm test               # 204 tests: unit, integration, and the WASM round-trip
 npm run typecheck      # tsc --strict over JSDoc; the "no any" gate

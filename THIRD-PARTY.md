@@ -5,9 +5,12 @@ each under its own licence. Everything else in `node_modules` is development
 tooling — `typescript`, `@types/*` and their trees — which is never
 redistributed and needs no notice here.
 
-`3270/` is a port of x3270's protocol core to JavaScript, so it is under
-x3270's BSD licence rather than MIT; the licence is beside it in
-`3270/LICENSE`.
+The emulator is a port of x3270's protocol core to JavaScript, so it is under
+x3270's BSD licence rather than MIT, in `LICENSE-x3270`. It is these files in
+`server/`: `charset.js`, `codepages.js`, `command.js`, `ctlr.js`, `emulator.js`,
+`host.js`, `keysyms.js`, `kybd.js`, `printer.js`, `printer-ctlr.js`,
+`query.js`, `read.js`, `scroll.js`, `sf.js`, `telnet.js`, `toggles.js` and
+`ui.js`.
 
 Two more notices live next to the files they cover: `public/fonts/NOTICE` for
 the nine vendored fonts (mostly SIL Open Font License 1.1; DejaVu's own

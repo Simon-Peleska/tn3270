@@ -6,7 +6,7 @@ import { Macros } from "../public/macros.js";
 import { RecordingHost } from "./recordinghost.js";
 import { availableParallelism } from "node:os";
 import { collectingViewer, testConfig, waitUntil } from "./helpers.js";
-import { rng } from "../3270/test/rng.js";
+import { rng } from "./rng.js";
 
 /**
  * @typedef {{ row: number, col: number, length: number, text?: string }} Field
@@ -89,7 +89,7 @@ function idle(session) {
     session.edit === null &&
     session.screen.fieldsFormatted &&
     !["twait", "syswait", "not-connected", "connecting"].includes(
-      session.oia.lock,
+      session.emulator.s.ui.lock,
     )
   );
 }
@@ -214,7 +214,7 @@ const FUZZ_CHARS = "abcXYZ019 .-/";
  * What a person might send: mostly typing and moving about, now and then a
  * paste, a click, or an AID key the host answers.
  *
- * @param {import('../3270/test/rng.js').Rng} r
+ * @param {import('./rng.js').Rng} r
  * @param {number} count
  * @returns {import('../server/protocol.js').ClientMessage[]}
  */
@@ -322,7 +322,7 @@ async function recordByHand(session, viewer, inputs) {
   for (const input of inputs) {
     send(input);
     await waitUntil(() => idle(session), `${JSON.stringify(input)} to settle`);
-    if (keyboardLocked(session.oia.lock)) {
+    if (keyboardLocked(session.emulator.s.ui.lock)) {
       send({ type: "action", action: "Reset" });
       await waitUntil(() => idle(session), "the Reset to settle");
     }

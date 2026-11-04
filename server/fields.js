@@ -1,8 +1,4 @@
-import {
-  FA_INTENSITY,
-  FA_INT_ZERO_NSEL,
-  FA_PROTECT,
-} from "../3270/src/index.js";
+import { FA_INTENSITY, FA_INT_ZERO_NSEL, FA_PROTECT } from "./ctlr.js";
 
 /**
  * From the emulator's field attribute per cell (0 where a cell holds none).

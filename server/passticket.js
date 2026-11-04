@@ -1,11 +1,11 @@
 // Makes RACF PassTickets here, from the application's key in its PTKTDATA
-// profile, instead of asking DCAS for them. Both algorithms are IBM's, from
+// profile. Both algorithms are IBM's, from
 // z/OS Security Server RACF Macros and Interfaces, "Incorporating the
 // PassTicket generator algorithm into your program": legacy, on a DES key, and
 // enhanced, on an HMAC-SHA-512 key, in its UPPER or MIXED character set.
 import { createCipheriv, createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { toEbcdic } from "./dcas.js";
+import { textToEbcdic } from "./charset.js";
 import { AppError } from "./errors.js";
 
 const LEGACY_PERMUTATIONS = [
@@ -24,7 +24,7 @@ const ENHANCED_CHARACTERS =
 
 /** @param {string} text @returns {Buffer} 8 bytes of EBCDIC, blank padded */
 function padded(text) {
-  return toEbcdic(text.padEnd(8, " "));
+  return textToEbcdic(text.padEnd(8, " "), "cp1047");
 }
 
 /** @param {Buffer} a @param {Buffer} b @returns {Buffer} */
@@ -172,7 +172,7 @@ export async function makePassTicket(config, user) {
   try {
     text = await readFile(config.keyFile, "utf8");
   } catch (cause) {
-    throw new AppError("E9006", config.keyFile, cause);
+    throw new AppError("E9001", config.keyFile, cause);
   }
   const hex = text.trim();
   const length = hex.length / 2;
@@ -180,7 +180,7 @@ export async function makePassTicket(config, user) {
     config.type === "legacy" ? length === 8 : length >= 32 && length <= 256;
   if (!/^(?:[0-9a-fA-F]{2})+$/.test(hex) || !fits)
     throw new AppError(
-      "E9007",
+      "E9002",
       `${config.keyFile} needs ${config.type === "legacy" ? "16" : "64 to 512"} hex digits for a key of type ${config.type}`,
     );
   return generatePassTicket({

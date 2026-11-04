@@ -48,7 +48,7 @@ export class SessionRegistry {
     this.log.info("session created", {
       session: session.id,
       ...client,
-      model: session.model,
+      model: session.emulator.s.model,
       oversize: session.oversize,
       total: this.sessions.size,
     });

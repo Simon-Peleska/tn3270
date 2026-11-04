@@ -118,27 +118,27 @@ const PAGE_KEYS = /** @type {const} */ (["settings", "macros", "keymap"]);
 /** @type {Readonly<Record<string, number>>} Anything not named here is a 500. */
 const ERROR_STATUS = Object.freeze({
   E3001: 404,
-  E3014: 403,
-  E3017: 400,
-  E3019: 403,
-  E3020: 504,
-  E3021: 504,
-  E3022: 409,
-  E3024: 404,
-  E3025: 400,
-  E3026: 409,
+  E3013: 403,
+  E3015: 400,
+  E3017: 403,
+  E3018: 504,
+  E3019: 504,
+  E3020: 409,
+  E3022: 404,
+  E3023: 400,
+  E3024: 409,
   E6001: 404,
   E8004: 404,
   E8007: 404,
   E8005: 413,
   E8006: 400,
-  E7005: 404,
-  E7006: 405,
-  E7007: 415,
-  E7009: 400,
-  E7011: 413,
-  E7012: 403,
-  E7013: 403,
+  E7001: 404,
+  E7002: 405,
+  E7003: 415,
+  E7005: 400,
+  E7007: 413,
+  E7008: 403,
+  E7009: 403,
 });
 
 /**
@@ -283,7 +283,7 @@ async function sendPage(req, res, client) {
   const { cached } = await readCached(PUBLIC_DIR, "index.html");
   const page = cached.raw.toString("utf8");
   if (!page.includes(PAGE_MARKER))
-    throw new AppError("E6011", `index.html lacks ${PAGE_MARKER}`);
+    throw new AppError("E6008", `index.html lacks ${PAGE_MARKER}`);
 
   const owner = ownerOf(client);
   const settings = new Settings(() => {});
@@ -436,7 +436,7 @@ async function handleRequest(req, res) {
   }
 
   if (path === "/api/sessions" && req.method === "POST") {
-    const size = parseSessionSize(await readBody(req, 1024, "E3017"));
+    const size = parseSessionSize(await readBody(req, 1024, "E3015"));
     sendJson(res, 201, registry.create(client, size));
     return;
   }
@@ -457,7 +457,7 @@ async function handleRequest(req, res) {
     await registry.logon(
       String(logonMatch[1]),
       header(req, "x-session-pass"),
-      await readBody(req, 1024, "E3025"),
+      await readBody(req, 1024, "E3023"),
     );
     res.writeHead(204);
     res.end();
@@ -474,7 +474,7 @@ async function handleRequest(req, res) {
       user: clientIdentity(req).user,
       contentType: header(req, "content-type").split(";")[0]?.trim() ?? "",
       body:
-        method === "POST" ? await readBody(req, MAX_REST_BYTES, "E7011") : "",
+        method === "POST" ? await readBody(req, MAX_REST_BYTES, "E7007") : "",
     });
     return;
   }
@@ -557,10 +557,10 @@ function attachViewer(id, ws, client, pass, tab) {
       send(text) {
         if (ws.readyState !== ws.OPEN) return;
         if (ws.bufferedAmount > MAX_VIEWER_BUFFERED_BYTES) {
-          viewerLog.error(new AppError("E6010", viewer.viewerId), {
+          viewerLog.error(new AppError("E6007", viewer.viewerId), {
             bufferedBytes: ws.bufferedAmount,
           });
-          ws.close(1013, "E6010");
+          ws.close(1013, "E6007");
           return;
         }
         ws.send(text);

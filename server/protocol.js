@@ -215,10 +215,10 @@ export function parseSessionSize(body) {
   try {
     parsed = JSON.parse(body);
   } catch (cause) {
-    throw new AppError("E3017", body.slice(0, 120), cause);
+    throw new AppError("E3015", body.slice(0, 120), cause);
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
-    throw new AppError("E3017", "expected a JSON object");
+    throw new AppError("E3015", "expected a JSON object");
   const raw = /** @type {Record<string, unknown>} */ (parsed);
 
   /** @type {{ model?: number, oversize?: string }} */
@@ -236,7 +236,7 @@ export function parseSessionSize(body) {
       if (message.type === "oversize") size.oversize = message.value;
     }
   } catch (cause) {
-    throw new AppError("E3017", describeError(cause).summary, cause);
+    throw new AppError("E3015", describeError(cause).summary, cause);
   }
   return size;
 }
@@ -253,15 +253,15 @@ export function parseLogon(body) {
   try {
     parsed = JSON.parse(body);
   } catch {
-    throw new AppError("E3025", "not JSON");
+    throw new AppError("E3023", "not JSON");
   }
   const raw = /** @type {Record<string, unknown> | null} */ (parsed);
   const user = raw?.["user"];
   const password = raw?.["password"];
   if (typeof user !== "string" || user === "" || user.length > 64)
-    throw new AppError("E3025", "user must be 1 to 64 characters");
+    throw new AppError("E3023", "user must be 1 to 64 characters");
   if (typeof password !== "string" || password === "" || password.length > 256)
-    throw new AppError("E3025", "password must be 1 to 256 characters");
+    throw new AppError("E3023", "password must be 1 to 256 characters");
   return { user, password };
 }
 

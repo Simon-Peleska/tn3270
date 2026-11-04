@@ -16,4 +16,4 @@ fields.trc, three-fields.trc and password-field.trc are this project's own.
 Their TELNET negotiation is the same exchange as reverse.trc's; the screens
 that follow it are ours.
 
-x3270 is distributed under the licence in ../../3270/LICENSE.
+x3270 is distributed under the licence in ../../LICENSE-x3270.

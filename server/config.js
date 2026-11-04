@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { DEFAULTS as EMULATOR_DEFAULTS } from "../3270/src/index.js";
+import { DEFAULTS as EMULATOR_DEFAULTS } from "./emulator.js";
 import { AppError } from "./errors.js";
 
 /**
@@ -19,34 +19,23 @@ import { AppError } from "./errors.js";
  * @typedef {object} LogonConfig
  * @property {string} readyText on the host's logon screen; '' is no logon at all
  * @property {string} doneText on the screen the logon lands on
- * @property {number} timeoutMs for each wait: for either screen, and for DCAS
+ * @property {number} timeoutMs for each wait: for either screen
  * @property {boolean} sso on only when asked for and every key it needs is set
- * @property {DcasConfig} dcas
  * @property {PassTicketConfig} passticket
  * @property {string[]} ssoMissing what single sign-on still needs, when it is asked for
  */
 
 /**
- * @typedef {object} DcasConfig
- * @property {string} host
- * @property {number} port
- * @property {string} applid the application the PassTicket is for
- * @property {string} certFile this server's client certificate, PEM
- * @property {string} keyFile its private key, PEM
- * @property {string} caFile what DCAS's certificate is checked against, PEM; '' for the system's
- */
-
-/**
- * PassTickets made here, from the application's key, in place of DCAS's.
+ * PassTickets made here, from the application's key.
  *
  * @typedef {object} PassTicketConfig
  * @property {string} applid the application the PassTicket is for
- * @property {string} keyFile the PTKTDATA profile's key, as hex; '' asks DCAS instead
+ * @property {string} keyFile the PTKTDATA profile's key, as hex
  * @property {import('./passticket.js').PassTicketType} type legacy for a KEYMASKED
  *   or KEYENCRYPTED key, upper or mixed for an enhanced one of that TYPE
  */
 
-/** Emulator settings by their node3270 name. @typedef {Record<string, string | number | boolean | null>} Settings */
+/** Emulator settings by name. @typedef {Record<string, string | number | boolean | null>} Settings */
 
 /**
  * JSONC in, JSON out. Comments and trailing commas become spaces rather than
@@ -157,14 +146,6 @@ const DEFAULTS = {
     doneText: "",
     timeoutMs: 30000,
     sso: false,
-    dcas: {
-      host: "",
-      port: 8990,
-      applid: "",
-      certFile: "",
-      keyFile: "",
-      caFile: "",
-    },
     passticket: {
       applid: "",
       keyFile: "",
@@ -195,22 +176,6 @@ function logon(root, trustProxyHeaders) {
     600000,
   );
   const asked = bool(logonSection, "logon", "sso", DEFAULTS.logon.sso);
-  const dcasSection = section(logonSection, "dcas");
-  const dcas = {
-    host: str(dcasSection, "logon.dcas", "host", ""),
-    port: num(
-      dcasSection,
-      "logon.dcas",
-      "port",
-      DEFAULTS.logon.dcas.port,
-      1,
-      65535,
-    ),
-    applid: str(dcasSection, "logon.dcas", "applid", ""),
-    certFile: str(dcasSection, "logon.dcas", "certFile", ""),
-    keyFile: str(dcasSection, "logon.dcas", "keyFile", ""),
-    caFile: str(dcasSection, "logon.dcas", "caFile", ""),
-  };
   const passticketSection = section(logonSection, "passticket");
   const type = str(
     passticketSection,
@@ -228,21 +193,17 @@ function logon(root, trustProxyHeaders) {
     keyFile: str(passticketSection, "logon.passticket", "keyFile", ""),
     type: /** @type {import('./passticket.js').PassTicketType} */ (type),
   };
-  const local = passticket.keyFile !== "";
   const ssoMissing = !asked
     ? []
     : [
         readyText === "" ? "logon.readyText" : "",
         doneText === "" ? "logon.doneText" : "",
-        local && passticket.applid === "" ? "logon.passticket.applid" : "",
-        !local && dcas.host === "" ? "logon.dcas.host" : "",
-        !local && dcas.applid === "" ? "logon.dcas.applid" : "",
-        !local && dcas.certFile === "" ? "logon.dcas.certFile" : "",
-        !local && dcas.keyFile === "" ? "logon.dcas.keyFile" : "",
+        passticket.applid === "" ? "logon.passticket.applid" : "",
+        passticket.keyFile === "" ? "logon.passticket.keyFile" : "",
         trustProxyHeaders ? "" : "security.trustProxyHeaders",
       ].filter((key) => key !== "");
   const sso = asked && ssoMissing.length === 0;
-  return { readyText, doneText, timeoutMs, sso, dcas, passticket, ssoMissing };
+  return { readyText, doneText, timeoutMs, sso, passticket, ssoMissing };
 }
 
 /**
@@ -347,7 +308,7 @@ function strArray(obj, path, key, fallback) {
 }
 
 /**
- * Any of node3270's options, by name, with a value of its default's type.
+ * Any of the emulator's options, by name, with a value of its default's type.
  *
  * @param {Record<string, unknown>} obj
  * @param {string} path

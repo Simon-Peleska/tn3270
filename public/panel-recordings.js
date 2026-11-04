@@ -52,7 +52,7 @@ export const recordingsLayout = {
         value: recording.name,
         commit: (text) => {
           if (!text.trim())
-            return panel.problem("E5036", "A recording needs a name");
+            return panel.problem("E5032", "A recording needs a name");
           recording.name = text.trim();
           recorder.save();
           return null;
@@ -291,7 +291,7 @@ export function playbackKey(panel, key) {
   } else if (key === "HostEnter") {
     if (playback.recording.steps.length === 0) {
       playback.overlay = true;
-      panel.message = panel.problem("E5027", "Recording has no steps");
+      panel.message = panel.problem("E5023", "Recording has no steps");
       panel.deps.redraw();
       return true;
     }
@@ -302,7 +302,7 @@ export function playbackKey(panel, key) {
         step < 1 ||
         step > playback.recording.steps.length
       ) {
-        panel.message = panel.problem("E5026", "Enter a valid step number");
+        panel.message = panel.problem("E5022", "Enter a valid step number");
       } else {
         playback.index = step - 1;
         playback.jumpDraft = null;

@@ -88,7 +88,7 @@ export const COMMANDS = Object.freeze([
  *
  * @type {ReadonlySet<string>}
  */
-export const CLIENT_COMMANDS = new Set([
+const CLIENT_COMMANDS = new Set([
   "Copy",
   "Cut",
   "Paste",
@@ -308,7 +308,7 @@ export function serializeCombo(value) {
  * @param {KeyboardEvent} event
  * @returns {string} one character, or a `KeyboardEvent.code`
  */
-export function keyIdentity(event) {
+function keyIdentity(event) {
   if ([...event.key].length !== 1) return event.code;
   return normalizeKey(event.key);
 }
@@ -467,7 +467,7 @@ const KEY_LABELS = Object.freeze({
  * @param {string} key a combo's key: one character, or a `KeyboardEvent.code`
  * @returns {string}
  */
-export function keyLabel(key) {
+function keyLabel(key) {
   if (key === " ") return "Space";
   if ([...key].length === 1) return key;
   return KEY_LABELS[key] ?? key;
@@ -617,7 +617,7 @@ export function withDefaults(stored) {
  * @param {Bindings} bindings
  * @returns {Bindings}
  */
-export function changedBindings(bindings) {
+function changedBindings(bindings) {
   /** @type {Bindings} */
   const changed = {};
   for (const [commandId, combos] of Object.entries(bindings)) {
