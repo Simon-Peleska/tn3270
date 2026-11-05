@@ -5,8 +5,6 @@
  * to say what it leaves behind.
  */
 
-import { paintRow } from "../public/paint-runs.js";
-
 /**
  * @param {import('./screen.js').ScreenModel} screen
  * @returns {{ row: number, col: number, on: boolean }}
@@ -27,8 +25,7 @@ function paintCursor(screen) {
 export function fullPaint(screen) {
   /** @type {import('./protocol.js').PaintRow[]} */
   const rows = [];
-  for (let row = 0; row < screen.rows; row++)
-    rows.push(paintRow(screen.cells, row, screen.cols));
+  for (let row = 0; row < screen.rows; row++) rows.push(screen.paintRow(row));
 
   /** @type {import('./protocol.js').PaintMessage} */
   const paint = {
@@ -54,8 +51,7 @@ export function paintDelta(screen, dirtyRows) {
   /** @type {import('./protocol.js').PaintRow[]} */
   const rows = [];
   for (const row of dirtyRows) {
-    if (row >= 0 && row < screen.rows)
-      rows.push(paintRow(screen.cells, row, screen.cols));
+    if (row >= 0 && row < screen.rows) rows.push(screen.paintRow(row));
   }
 
   return {

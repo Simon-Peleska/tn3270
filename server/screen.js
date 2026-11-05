@@ -18,11 +18,16 @@ import {
  */
 
 /**
- * What the shared helpers (paint runs, paste, history) read a screen through:
- * a plain array of cells in the browser, the emulator's own buffer here.
+ * The colours a blank screen is filled with are the defaults, and a named
+ * background would hide the editable-field tint.
  *
- * @typedef {{ readonly length: number, at(i: number): Cell | undefined }} Cells
+ * @param {number | undefined} value
+ * @param {number} blank
+ * @returns {string | null}
  */
+function colorName(value, blank) {
+  return value === blank ? null : (COLOR_NAMES[value ?? -1] ?? null);
+}
 
 /**
  * @typedef {object} Cursor
@@ -56,14 +61,6 @@ export class ScreenModel {
     this.version = 0;
     /** @type {string} The cursor as last painted: a move touches no row, so it is tracked apart. */
     this.paintedCursor = "";
-    const screen = this;
-    /** @type {Cells} */
-    this.cells = {
-      get length() {
-        return screen.rows * screen.cols;
-      },
-      at: (i) => screen.cell(i),
-    };
   }
 
   /** @returns {number} */
@@ -108,33 +105,91 @@ export class ScreenModel {
   }
 
   /**
+   * The render is laid out at the model's largest size, whatever the host uses now.
+   *
+   * @param {number} i row-major
+   * @returns {number}
+   */
+  renderAt(i) {
+    const s = this.emulator.s;
+    const cols = s.ui.lastCols;
+    return Math.floor(i / cols) * s.maxCols + (i % cols);
+  }
+
+  /**
+   * @param {number} i row-major
+   * @returns {string} ' ' when blank
+   */
+  charAt(i) {
+    const cc = this.emulator.s.ui.saved.cc[this.renderAt(i)];
+    return cc ? String.fromCodePoint(cc) : " ";
+  }
+
+  /**
    * @param {number} i row-major
    * @returns {Cell | undefined}
    */
   cell(i) {
     if (i < 0 || i >= this.rows * this.cols) return undefined;
-    const editable = this.editable[i] === 1;
     const s = this.emulator.s;
-    const rendered = s.ui.saved;
-    const cols = s.ui.lastCols;
-    // The render is laid out at the model's largest size, whatever the host uses now.
-    const at = Math.floor(i / cols) * s.maxCols + (i % cols);
-    if (at >= rendered.cc.length)
-      return { ch: " ", fg: null, bg: null, gr: null, editable };
-    const cc = rendered.cc[at];
-    const fg = rendered.fg[at];
-    const bg = rendered.bg[at];
-    const gr = rendered.gr[at];
-    const defaultFg = s.mode3279 ? BLUE : NEUTRAL_WHITE;
+    const { fg, bg, gr } = s.ui.saved;
+    const at = this.renderAt(i);
     return {
-      ch: cc ? String.fromCodePoint(cc) : " ",
-      // The colours a blank screen is filled with are the defaults, and a
-      // named background would hide the editable-field tint.
-      fg: fg === defaultFg ? null : (COLOR_NAMES[fg] ?? null),
-      bg: bg === NEUTRAL_BLACK ? null : (COLOR_NAMES[bg] ?? null),
-      gr: gr ? seeGr(gr) : null,
-      editable,
+      ch: this.charAt(i),
+      fg: colorName(fg[at], s.mode3279 ? BLUE : NEUTRAL_WHITE),
+      bg: colorName(bg[at], NEUTRAL_BLACK),
+      gr: gr[at] ? seeGr(gr[at]) : null,
+      editable: this.editable[i] === 1,
     };
+  }
+
+  /**
+   * What public/paint-runs.js makes of a row, read from the render without a
+   * cell object per cell: painting is the server's hottest path.
+   *
+   * @param {number} row 0-based
+   * @returns {import('./protocol.js').PaintRow}
+   */
+  paintRow(row) {
+    const s = this.emulator.s;
+    const { cc, fg, bg, gr } = s.ui.saved;
+    const defaultFg = s.mode3279 ? BLUE : NEUTRAL_WHITE;
+    const cols = this.cols;
+    /** @type {import('./protocol.js').PaintRun[]} */
+    const runs = [];
+    /** @type {import('./protocol.js').PaintRun | null} */
+    let run = null;
+    let lastFg = null;
+    let lastBg = null;
+    let lastGr = null;
+    let lastEditable = false;
+    for (let col = 0; col < cols; col++) {
+      const at = row * s.maxCols + col;
+      const fgName = colorName(fg[at], defaultFg);
+      const bgName = colorName(bg[at], NEUTRAL_BLACK);
+      const grName = gr[at] ? seeGr(gr[at]) : null;
+      const editable = this.editable[row * cols + col] === 1;
+      if (
+        run === null ||
+        fgName !== lastFg ||
+        bgName !== lastBg ||
+        grName !== lastGr ||
+        editable !== lastEditable
+      ) {
+        run = { col, text: "" };
+        if (fgName !== null) run.fg = fgName;
+        if (bgName !== null) run.bg = bgName;
+        if (grName !== null) run.gr = grName;
+        if (editable) run.editable = true;
+        runs.push(run);
+        lastFg = fgName;
+        lastBg = bgName;
+        lastGr = grName;
+        lastEditable = editable;
+      }
+      run.text += cc[at] ? String.fromCodePoint(cc[at]) : " ";
+    }
+    return { row, runs };
   }
 
   /**

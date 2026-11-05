@@ -22,10 +22,28 @@ function row(picture) {
  * @param {boolean} formatted
  * @param {number} cols
  * @param {{ row: number, col: number }} cursor
+ * @returns {import('../server/history.js').Screen}
+ */
+function screenOf(cells, formatted, cols, cursor) {
+  return {
+    rows: cells.length / cols,
+    cols,
+    fieldsFormatted: formatted,
+    inputCells: cells.flatMap((cell, i) => (cell.editable ? [i] : [])),
+    editable: cells.map((cell) => (cell.editable ? 1 : 0)),
+    cursor,
+    charAt: (i) => cells[i]?.ch ?? " ",
+  };
+}
+
+/**
+ * @param {{ ch: string, editable: boolean }[]} cells
+ * @param {boolean} formatted
+ * @param {number} cols
+ * @param {{ row: number, col: number }} cursor
  */
 function snapshotOf(cells, formatted, cols, cursor) {
-  const inputCells = cells.flatMap((cell, i) => (cell.editable ? [i] : []));
-  return editableSnapshot(cells, inputCells, formatted, cols, cursor);
+  return editableSnapshot(screenOf(cells, formatted, cols, cursor));
 }
 
 test("a snapshot is one run per field, placed by row and column", () => {
@@ -74,13 +92,14 @@ test("only the runs that differ are put back, and a run whose field is gone is l
   if (snapshot === null) return;
 
   const now = row(" abc dxf ghi");
-  assert.deepEqual(changedRuns(snapshot, now, 12), [
-    { row: 0, col: 5, text: "def" },
-  ]);
+  assert.deepEqual(
+    changedRuns(snapshot, screenOf(now, true, 12, snapshot.cursor)),
+    [{ row: 0, col: 5, text: "def" }],
+  );
 
   const protectedNow = row(" abc DEF ghi");
   assert.deepEqual(
-    changedRuns(snapshot, protectedNow, 12),
+    changedRuns(snapshot, screenOf(protectedNow, true, 12, snapshot.cursor)),
     [],
     "the field map moved, so that run is not ours to retype",
   );

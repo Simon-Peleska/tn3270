@@ -537,13 +537,7 @@ export class Session {
       return;
     this.snapshotVersion = this.screen.version;
 
-    const snapshot = editableSnapshot(
-      this.screen.cells,
-      this.screen.inputCells,
-      this.screen.fieldsFormatted,
-      this.screen.cols,
-      this.screen.cursor,
-    );
+    const snapshot = editableSnapshot(this.screen);
     if (snapshot === null) return;
 
     if (this.snapshot === null) {
@@ -598,7 +592,7 @@ export class Session {
     }
     to.push(this.snapshot);
 
-    const runs = changedRuns(target, this.screen.cells, this.screen.cols);
+    const runs = changedRuns(target, this.screen);
     this.log.info(back ? "undo" : "redo", {
       fields: runs.length,
       undo: this.undoStack.length,
@@ -1356,12 +1350,12 @@ export class Session {
         else this.record("PasteString", [message.text]);
 
         // Split here, against the screen every move queued before it has left.
-        const { cells, fieldsFormatted, cols, cursor } = this.screen;
+        const screen = this.screen;
         const segments = pasteSegments(
-          cells,
-          fieldsFormatted,
-          cols,
-          cursor,
+          { length: screen.rows * screen.cols, at: (i) => screen.cell(i) },
+          screen.fieldsFormatted,
+          screen.cols,
+          screen.cursor,
           message.text,
         );
         // Batched, so nothing else can be typed between the segments.

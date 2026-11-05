@@ -999,7 +999,7 @@ test("BackNewline on a screen with no fields falls back to the start of the row 
   });
   await settle(session);
 
-  const none = new Uint8Array(screen.cells.length);
+  const none = new Uint8Array(screen.rows * screen.cols);
   screen.applyFields(none, none, false);
   session.handleClientMessage(controller, {
     type: "action",

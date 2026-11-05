@@ -1,5 +1,5 @@
 /**
- * @param {{ readonly length: number, at(i: number): { ch: string | null, fg: string | null, bg: string | null, gr: string | null, editable: boolean } | undefined }} cells array-like; the server reads its cells from the emulator
+ * @param {{ readonly length: number, at(i: number): { ch: string | null, fg: string | null, bg: string | null, gr: string | null, editable: boolean } | undefined }} cells array-like; ScreenModel.paintRow is the server's copy of this
  * @param {number} row
  * @param {number} cols
  * @returns {import('../server/protocol.js').PaintRow}

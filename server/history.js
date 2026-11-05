@@ -7,33 +7,28 @@
  * @typedef {{ row: number, col: number, text: string }} Run
  * @typedef {{ key: string, layout: string, runs: Run[],
  *   cursor: { row: number, col: number } }} Snapshot
+ * @typedef {{ rows: number, cols: number, fieldsFormatted: boolean,
+ *   inputCells: number[], editable: ArrayLike<number>,
+ *   cursor: { row: number, col: number }, charAt(i: number): string }} Screen
+ *   the ScreenModel, or a stand-in for one in the tests
  */
 
 /**
  * A 3270 field can wrap past the last cell into the first, so the run there is
  * one run, taken from where it starts.
  *
- * @param {{ readonly length: number, at(i: number): { ch: string } | undefined }} cells row-major
- * @param {number[]} inputCells where the editable cells are, ascending
- * @param {boolean} fieldsFormatted an unformatted screen has no fields to track
- * @param {number} cols
- * @param {{ row: number, col: number }} cursor
+ * @param {Screen} screen
  * @returns {Snapshot | null} null when there is nothing to track
  */
-export function editableSnapshot(
-  cells,
-  inputCells,
-  fieldsFormatted,
-  cols,
-  cursor,
-) {
-  if (!fieldsFormatted) return null;
+export function editableSnapshot(screen) {
+  if (!screen.fieldsFormatted) return null;
+  const cols = screen.cols;
 
   /** @type {{ start: number, text: string }[]} */
   const found = [];
   let previous = -2;
-  for (const pos of inputCells) {
-    const ch = cells.at(pos)?.ch ?? " ";
+  for (const pos of screen.inputCells) {
+    const ch = screen.charAt(pos);
     const open = found[found.length - 1];
     if (open !== undefined && pos === previous + 1) open.text += ch;
     else found.push({ start: pos, text: ch });
@@ -45,7 +40,7 @@ export function editableSnapshot(
     found.length > 1 &&
     head?.start === 0 &&
     tail !== undefined &&
-    tail.start + tail.text.length === cells.length
+    tail.start + tail.text.length === screen.rows * cols
   ) {
     found.shift();
     tail.text += head.text;
@@ -63,30 +58,30 @@ export function editableSnapshot(
       .map((run) => `${run.row},${run.col},${run.text.length}`)
       .join(";"),
     runs,
-    cursor: { row: cursor.row, col: cursor.col },
+    cursor: { row: screen.cursor.row, col: screen.cursor.col },
   };
 }
 
 /**
  * @param {Snapshot} snapshot
- * @param {{ readonly length: number, at(i: number): { ch: string, editable: boolean } | undefined }} cells
- * @param {number} cols
+ * @param {Screen} screen
  * @returns {Run[]} the runs to erase and retype, in order
  */
-export function changedRuns(snapshot, cells, cols) {
+export function changedRuns(snapshot, screen) {
+  const size = screen.rows * screen.cols;
   /** @type {Run[]} */
   const changed = [];
   for (const run of snapshot.runs) {
-    const start = run.row * cols + run.col;
+    const start = run.row * screen.cols + run.col;
     /** @type {string | null} */
     let onScreen = "";
     for (let i = 0; i < run.text.length; i++) {
-      const cell = cells.at((start + i) % cells.length);
-      if (cell === undefined || !cell.editable) {
+      const pos = (start + i) % size;
+      if (screen.editable[pos] !== 1) {
         onScreen = null;
         break;
       }
-      onScreen += cell.ch;
+      onScreen += screen.charAt(pos);
     }
     // A null means the field map moved under the snapshot: not ours to put back.
     if (onScreen !== null && onScreen !== run.text) changed.push(run);
