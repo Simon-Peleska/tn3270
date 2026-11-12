@@ -32,7 +32,11 @@ function screenOf(cells, formatted, cols, cursor) {
     inputCells: cells.flatMap((cell, i) => (cell.editable ? [i] : [])),
     editable: cells.map((cell) => (cell.editable ? 1 : 0)),
     cursor,
-    charAt: (i) => cells[i]?.ch ?? " ",
+    text: (start, length) =>
+      Array.from(
+        { length },
+        (_, i) => cells[(start + i) % cells.length]?.ch ?? " ",
+      ).join(""),
   };
 }
 

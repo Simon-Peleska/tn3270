@@ -29,6 +29,10 @@ function colorName(value, blank) {
   return value === blank ? null : (COLOR_NAMES[value ?? -1] ?? null);
 }
 
+const UTF16 = new TextDecoder("utf-16le");
+/** One string per run instead of one per cell: painting is the hottest path. */
+let units = new Uint16Array(256);
+
 /**
  * @typedef {object} Cursor
  * @property {number} row 0-based
@@ -118,15 +122,6 @@ export class ScreenModel {
 
   /**
    * @param {number} i row-major
-   * @returns {string} ' ' when blank
-   */
-  charAt(i) {
-    const cc = this.emulator.s.ui.saved.cc[this.renderAt(i)];
-    return cc ? String.fromCodePoint(cc) : " ";
-  }
-
-  /**
-   * @param {number} i row-major
    * @returns {Cell | undefined}
    */
   cell(i) {
@@ -135,7 +130,7 @@ export class ScreenModel {
     const { fg, bg, gr } = s.ui.saved;
     const at = this.renderAt(i);
     return {
-      ch: this.charAt(i),
+      ch: this.text(i, 1),
       fg: colorName(fg[at], s.mode3279 ? BLUE : NEUTRAL_WHITE),
       bg: colorName(bg[at], NEUTRAL_BLACK),
       gr: gr[at] ? seeGr(gr[at]) : null,
@@ -144,21 +139,40 @@ export class ScreenModel {
   }
 
   /**
+   * @param {number} start row-major; a stretch past the last cell carries on at the first
+   * @param {number} length
+   * @returns {string} blanks as ' '
+   */
+  text(start, length) {
+    const cc = this.emulator.s.ui.saved.cc;
+    const size = this.rows * this.cols;
+    if (units.length < 2 * length) units = new Uint16Array(2 * length);
+    let n = 0;
+    for (let i = 0; i < length; i++) {
+      const c = cc[this.renderAt((start + i) % size)] || 0x20;
+      if (c <= 0xffff) units[n++] = c;
+      else {
+        units[n++] = 0xd800 + ((c - 0x10000) >> 10);
+        units[n++] = 0xdc00 + ((c - 0x10000) & 0x3ff);
+      }
+    }
+    return UTF16.decode(units.subarray(0, n));
+  }
+
+  /**
    * What public/paint-runs.js makes of a row, read from the render without a
-   * cell object per cell: painting is the server's hottest path.
+   * cell object per cell.
    *
    * @param {number} row 0-based
    * @returns {import('./protocol.js').PaintRow}
    */
   paintRow(row) {
     const s = this.emulator.s;
-    const { cc, fg, bg, gr } = s.ui.saved;
+    const { fg, bg, gr } = s.ui.saved;
     const defaultFg = s.mode3279 ? BLUE : NEUTRAL_WHITE;
     const cols = this.cols;
     /** @type {import('./protocol.js').PaintRun[]} */
     const runs = [];
-    /** @type {import('./protocol.js').PaintRun | null} */
-    let run = null;
     let lastFg = null;
     let lastBg = null;
     let lastGr = null;
@@ -170,24 +184,28 @@ export class ScreenModel {
       const grName = gr[at] ? seeGr(gr[at]) : null;
       const editable = this.editable[row * cols + col] === 1;
       if (
-        run === null ||
-        fgName !== lastFg ||
-        bgName !== lastBg ||
-        grName !== lastGr ||
-        editable !== lastEditable
-      ) {
-        run = { col, text: "" };
-        if (fgName !== null) run.fg = fgName;
-        if (bgName !== null) run.bg = bgName;
-        if (grName !== null) run.gr = grName;
-        if (editable) run.editable = true;
-        runs.push(run);
-        lastFg = fgName;
-        lastBg = bgName;
-        lastGr = grName;
-        lastEditable = editable;
-      }
-      run.text += cc[at] ? String.fromCodePoint(cc[at]) : " ";
+        col > 0 &&
+        fgName === lastFg &&
+        bgName === lastBg &&
+        grName === lastGr &&
+        editable === lastEditable
+      )
+        continue;
+      /** @type {import('./protocol.js').PaintRun} */
+      const run = { col, text: "" };
+      if (fgName !== null) run.fg = fgName;
+      if (bgName !== null) run.bg = bgName;
+      if (grName !== null) run.gr = grName;
+      if (editable) run.editable = true;
+      runs.push(run);
+      lastFg = fgName;
+      lastBg = bgName;
+      lastGr = grName;
+      lastEditable = editable;
+    }
+    for (let i = 0; i < runs.length; i++) {
+      const end = runs[i + 1]?.col ?? cols;
+      runs[i].text = this.text(row * cols + runs[i].col, end - runs[i].col);
     }
     return { row, runs };
   }

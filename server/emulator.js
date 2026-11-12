@@ -314,6 +314,8 @@ export function createState(opts = {}, io = {}) {
     /** For Query(Tasks): how many runs so far, and the action running now. */
     runSeq: 0,
     runAction: "",
+    /** @type {unknown[]} */
+    runArgs: [],
     stats: { brcvd: 0, rrcvd: 0, bsent: 0, rsent: 0 },
     /** Set()'s model, oversize and extendedDataStream, until they apply together. */
     modelPending: {
@@ -815,7 +817,8 @@ export class Emulator extends EventEmitter {
     let quitting = false;
     s.runSeq++;
     for (const { action, args = [] } of actions) {
-      s.runAction = `${action}(${args.map((a) => JSON.stringify(String(a))).join(",")})`;
+      s.runAction = action;
+      s.runArgs = args;
       // Only the name: the arguments can be a typed password.
       this.log.debug(`run ${action}`);
       const name = ACTION_NAMES.get(action.toLowerCase());

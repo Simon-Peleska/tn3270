@@ -9,7 +9,8 @@
  *   cursor: { row: number, col: number } }} Snapshot
  * @typedef {{ rows: number, cols: number, fieldsFormatted: boolean,
  *   inputCells: number[], editable: ArrayLike<number>,
- *   cursor: { row: number, col: number }, charAt(i: number): string }} Screen
+ *   cursor: { row: number, col: number },
+ *   text(start: number, length: number): string }} Screen
  *   the ScreenModel, or a stand-in for one in the tests
  */
 
@@ -24,14 +25,13 @@ export function editableSnapshot(screen) {
   if (!screen.fieldsFormatted) return null;
   const cols = screen.cols;
 
-  /** @type {{ start: number, text: string }[]} */
+  /** @type {{ start: number, length: number }[]} */
   const found = [];
   let previous = -2;
   for (const pos of screen.inputCells) {
-    const ch = screen.charAt(pos);
     const open = found[found.length - 1];
-    if (open !== undefined && pos === previous + 1) open.text += ch;
-    else found.push({ start: pos, text: ch });
+    if (open !== undefined && pos === previous + 1) open.length++;
+    else found.push({ start: pos, length: 1 });
     previous = pos;
   }
   const head = found[0];
@@ -40,16 +40,16 @@ export function editableSnapshot(screen) {
     found.length > 1 &&
     head?.start === 0 &&
     tail !== undefined &&
-    tail.start + tail.text.length === screen.rows * cols
+    tail.start + tail.length === screen.rows * cols
   ) {
     found.shift();
-    tail.text += head.text;
+    tail.length += head.length;
   }
   /** @type {Run[]} */
-  const runs = found.map(({ start, text }) => ({
+  const runs = found.map(({ start, length }) => ({
     row: Math.floor(start / cols),
     col: start % cols,
-    text,
+    text: screen.text(start, length),
   }));
 
   return {
@@ -73,18 +73,12 @@ export function changedRuns(snapshot, screen) {
   const changed = [];
   for (const run of snapshot.runs) {
     const start = run.row * screen.cols + run.col;
-    /** @type {string | null} */
-    let onScreen = "";
-    for (let i = 0; i < run.text.length; i++) {
-      const pos = (start + i) % size;
-      if (screen.editable[pos] !== 1) {
-        onScreen = null;
-        break;
-      }
-      onScreen += screen.charAt(pos);
-    }
-    // A null means the field map moved under the snapshot: not ours to put back.
-    if (onScreen !== null && onScreen !== run.text) changed.push(run);
+    let stillEditable = true;
+    for (let i = 0; i < run.text.length; i++)
+      if (screen.editable[(start + i) % size] !== 1) stillEditable = false;
+    // The field map moved under the snapshot: not ours to put back.
+    if (!stillEditable) continue;
+    if (screen.text(start, run.text.length) !== run.text) changed.push(run);
   }
   return changed;
 }

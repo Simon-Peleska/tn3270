@@ -147,6 +147,8 @@ export function createUi(out, b3270) {
     lastCols: 0,
     /** The cells as last drawn, to find the rows that changed since. */
     savedEa: newCells(0),
+    /** changedRows()'s answer, one byte per row, reused: only read before it returns again. */
+    changedRows: new Uint8Array(0),
     /** The last render, laid out at the largest screen size; the web server reads it. */
     saved: createRendered(0),
     savedFormatted: false,
@@ -259,6 +261,7 @@ export function screenInit(s) {
   }
   const size = s.maxRows * s.maxCols;
   ui.savedEa = newCells(size);
+  ui.changedRows = new Uint8Array(s.maxRows);
   ui.saved = createRendered(size);
   blank(s, ui.saved);
   ui.redrawAll = true;
@@ -417,9 +420,21 @@ export function eaEmpty(s) {
   return true;
 }
 
-/** @param {Uint8Array} a */
-const asWords = (a) =>
-  new Uint32Array(a.buffer, a.byteOffset, a.byteLength >> 2);
+/** @type {WeakMap<Uint8Array, { bytes: Buffer, words: Uint32Array }>} */
+const VIEWS = new WeakMap();
+
+/** Made once per cell array: changedRows runs on every screen update. @param {Uint8Array} a */
+function viewsOf(a) {
+  let views = VIEWS.get(a);
+  if (views === undefined) {
+    views = {
+      bytes: Buffer.from(a.buffer, a.byteOffset, a.byteLength),
+      words: new Uint32Array(a.buffer, a.byteOffset, a.byteLength >> 2),
+    };
+    VIEWS.set(a, views);
+  }
+  return views;
+}
 
 /**
  * The rows whose cells differ from the last draw, or null when a field attribute's looks
@@ -427,19 +442,21 @@ const asWords = (a) =>
  * @param {State} s @param {Ui} ui
  */
 function changedRows(s, ui) {
-  const rows = new Uint8Array(s.rows);
+  const rows = ui.changedRows;
+  rows.fill(0);
   const bytes = s.rows * s.cols;
   const savedFa = ui.savedEa.fa;
   for (const name of CELL_ARRAYS) {
     const now = s[name];
     const was = ui.savedEa[name];
-    const nowBytes = Buffer.from(now.buffer, now.byteOffset, bytes);
-    if (nowBytes.equals(Buffer.from(was.buffer, was.byteOffset, bytes)))
+    const nowViews = viewsOf(now);
+    const wasViews = viewsOf(was);
+    if (nowViews.bytes.compare(wasViews.bytes, 0, bytes, 0, bytes) === 0)
       continue;
     // Compared a word at a time where a row is whole words: one keystroke is the common case.
     const wide = s.cols % 4 === 0;
-    const a = wide ? asWords(now) : now;
-    const b = wide ? asWords(was) : was;
+    const a = wide ? nowViews.words : now;
+    const b = wide ? wasViews.words : was;
     const perRow = wide ? s.cols / 4 : s.cols;
     const fieldLooks =
       name === "fa" ||
@@ -503,9 +520,8 @@ export function screenDisp(s, always = false) {
     return;
   }
 
-  const size = s.rows * s.cols;
-  for (const name of CELL_ARRAYS)
-    ui.savedEa[name].set(s[name].subarray(0, size));
+  // Both are sized by screenInit(), so the whole copy needs no view.
+  for (const name of CELL_ARRAYS) ui.savedEa[name].set(s[name]);
   ui.redrawAll = false;
   /** @type {{rows: number[], cursor?: {enabled: boolean, row: number, column: number}}} */
   const body = { rows: [] };

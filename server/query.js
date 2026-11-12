@@ -336,7 +336,7 @@ const QUERIES = [
   {
     name: "Tasks",
     get: (s) =>
-      `CB(ui) #${s.runSeq}\n  CB(ui)[#${s.runSeq}.1] RUNNING\n   Macro[#${s.runSeq}.2] RUNNING => ${s.runAction}`,
+      `CB(ui) #${s.runSeq}\n  CB(ui)[#${s.runSeq}.1] RUNNING\n   Macro[#${s.runSeq}.2] RUNNING => ${s.runAction}(${s.runArgs.map((a) => JSON.stringify(String(a))).join(",")})`,
     specific: true,
   },
   { name: "TelnetHostOptions", get: (s) => telnetOpts(s.hisopts) },

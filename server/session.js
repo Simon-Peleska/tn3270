@@ -1443,25 +1443,21 @@ export class Session {
   /** @returns {void} */
   broadcastStatus() {
     this.statusStale = false;
-    const everyone = [...this.viewers];
-    const requests = [
-      ...[...this.waiting].map((guest) => ({
-        viewer: guest.id,
-        name: nameOf(guest),
-        kind: /** @type {const} */ ("watch"),
-      })),
-      ...everyone
-        .filter((guest) => guest.wantsEdit === true)
-        .map((guest) => ({
-          viewer: guest.id,
-          name: nameOf(guest),
-          kind: /** @type {const} */ ("edit"),
-        })),
-    ];
-    const guests = everyone.filter((guest) => guest.owner !== true).length;
-    const editor = everyone.find(
-      (guest) => guest.owner !== true && guest.role === "controller",
-    );
+    /** @type {{ viewer: string, name: string, kind: "watch" | "edit" }[]} */
+    const requests = [];
+    for (const guest of this.waiting)
+      requests.push({ viewer: guest.id, name: nameOf(guest), kind: "watch" });
+    let guests = 0;
+    /** @type {string | null} */
+    let editor = null;
+    for (const guest of this.viewers) {
+      if (guest.wantsEdit === true)
+        requests.push({ viewer: guest.id, name: nameOf(guest), kind: "edit" });
+      if (guest.owner === true) continue;
+      guests++;
+      if (editor === null && guest.role === "controller")
+        editor = nameOf(guest);
+    }
     const s = this.emulator.s;
     const ui = s.ui;
     for (const viewer of this.viewers) {
@@ -1477,7 +1473,7 @@ export class Session {
         role: viewer.role,
         owner: viewer.owner === true,
         guests,
-        editor: editor === undefined ? null : nameOf(editor),
+        editor,
         requests: viewer.owner === true ? requests : [],
         editRequested: viewer.wantsEdit === true,
       });
