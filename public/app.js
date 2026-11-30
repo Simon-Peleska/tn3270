@@ -1164,10 +1164,7 @@ function handleServerMessage(slot, message) {
     return;
   }
   if (message.type === "logon") {
-    console.error(`[${message.code}] ${message.message}`);
-    // The logon panel logs on the session the keyboard is on.
-    if (focused) panels.openLogon(`[${message.code}] ${message.message}`);
-    else slotError(slot, message.code, message.message);
+    slotError(slot, message.code, message.message);
     return;
   }
   if (message.type === "recorderStep") {

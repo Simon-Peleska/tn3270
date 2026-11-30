@@ -90,7 +90,7 @@ function sawSignOnScreen(viewer) {
   return JSON.stringify(viewer.paints).includes("Uzivatel");
 }
 
-test("single sign-on types the user and PassTicket, and shows the host only once logged on", async (t) => {
+test("single sign-on keeps the host visible while input is locked", async (t) => {
   const { dir, config } = passTicketConfig(
     LEGACY_KEY.toString("hex"),
     "legacy",
@@ -102,12 +102,12 @@ test("single sign-on types the user and PassTicket, and shows the host only once
   });
   const { host, session, owner } = fixture;
 
+  await waitUntil(() => sawSignOnScreen(owner), "the sign-on screen to be painted");
   await host.waitUntil(
-    () => host.received.includes(ebcdicHex("SIMON")),
+    () => host.received.includes("ffef"),
     5000,
-    "the user ID to be typed in upper case",
+    "the sign-on response to be sent",
   );
-  assert.equal(sawSignOnScreen(owner), false);
   session.handleClientMessage(owner, { type: "text", value: "X" });
   assert.ok(
     owner.messages.some((m) => m.type === "error" && m.code === "E3016"),
@@ -120,11 +120,10 @@ test("single sign-on types the user and PassTicket, and shows the host only once
     "the logged-on screen to be painted",
   );
   assert.equal(session.logonEnded, null);
-  assert.equal(sawSignOnScreen(owner), false);
   assert.ok(!owner.messages.some((m) => m.type === "logon"));
 });
 
-test("with no user from the proxy, the owner gets the logon dialog and the host's screen", async (t) => {
+test("with no user from the proxy, the owner can type into the host's sign-on screen", async (t) => {
   const { dir, config } = passTicketConfig(
     LEGACY_KEY.toString("hex"),
     "legacy",
@@ -136,7 +135,7 @@ test("with no user from the proxy, the owner gets the logon dialog and the host'
   });
   await waitUntil(
     () => fixture.owner.messages.some((m) => m.type === "logon"),
-    "the logon dialog",
+    "the sign-on failure notice",
   );
   const logon = fixture.owner.messages.find((m) => m.type === "logon");
   assert.equal(logon?.type === "logon" ? logon.code : "", "E3021");
@@ -145,9 +144,14 @@ test("with no user from the proxy, the owner gets the logon dialog and the host'
     () => sawSignOnScreen(fixture.owner),
     "the host's screen to be shown",
   );
+  fixture.session.handleClientMessage(fixture.owner, { type: "text", value: "MANUAL42" });
+  await waitUntil(
+    () => JSON.stringify(fixture.owner.paints).includes("MANUAL42"),
+    "manual input to be painted on the host's screen",
+  );
 });
 
-test("an owner who attaches after single sign-on failed still gets the dialog", async (t) => {
+test("an owner who attaches after single sign-on failed still gets the error", async (t) => {
   const { dir, config } = passTicketConfig(
     LEGACY_KEY.toString("hex"),
     "legacy",
@@ -223,7 +227,7 @@ test("single sign-on types a PassTicket made here from the application's key", a
   }
 });
 
-test("a PassTicket key that cannot be read or is not a key hands the owner the logon dialog", async (t) => {
+test("an unreadable or invalid PassTicket key reports the sign-on failure", async (t) => {
   for (const [keyHex, type, code] of /** @type {const} */ ([
     [null, "legacy", "E9001"],
     ["0123456789ABCDEF", "upper", "E9002"],
@@ -237,7 +241,7 @@ test("a PassTicket key that cannot be read or is not a key hands the owner the l
     });
     await waitUntil(
       () => fixture.owner.messages.some((m) => m.type === "logon"),
-      `the logon dialog for ${code}`,
+      `the sign-on failure notice for ${code}`,
     );
     const logon = fixture.owner.messages.find((m) => m.type === "logon");
     assert.equal(logon?.type === "logon" ? logon.code : "", code);
@@ -252,6 +256,7 @@ test("a logon by hand types the user and password the owner gave", async (t) => 
   await waitUntil(() => sawSignOnScreen(owner), "the sign-on screen");
 
   const done = session.logonByHand(session.ownerPass, "SIMON", "secret");
+  t.after(() => done.catch(() => {}));
   await host.waitUntil(
     () =>
       host.received.includes(ebcdicHex("SIMON")) &&
@@ -259,6 +264,16 @@ test("a logon by hand types the user and password the owner gave", async (t) => 
     5000,
     "the user and password to be typed",
   );
+  const lateViewer = collectingViewer("observer");
+  lateViewer.pass = session.ownerPass;
+  session.attach(lateViewer);
+  assert.equal(sawSignOnScreen(lateViewer), true);
+  await waitUntil(
+    () => JSON.stringify(owner.paints).includes("SIMON"),
+    "the sign-on screen to keep updating during logon",
+  );
+  assert.ok(!JSON.stringify(owner.paints).includes("secret"));
+  assert.ok(!JSON.stringify(lateViewer.paints).includes("secret"));
   host.socket?.write(Buffer.from(READY_RECORD, "hex"));
   await done;
   await waitUntil(
@@ -267,6 +282,21 @@ test("a logon by hand types the user and password the owner gave", async (t) => 
   );
   assert.equal(session.undoStack.length, 0, "the password is not history");
 });
+
+/** @param {boolean} hidden */
+function sameRowLogonScreen(hidden) {
+  return (
+    "f5c31140401d60" +
+    ebcdicHex("USER") +
+    "1d40" +
+    "40".repeat(8) +
+    "1d60" +
+    ebcdicHex("PASSWD") +
+    (hidden ? "1d4c" : "1d40") +
+    "40".repeat(8) +
+    "1d601140c613ffef"
+  );
+}
 
 test("a logon tabs from the user to a password field on the same row", async (t) => {
   const fixture = await signOnSession(
@@ -278,23 +308,7 @@ test("a logon tabs from the user to a password field on the same row", async (t)
   );
   t.after(() => fixture.close());
   const { host, session } = fixture;
-  // Erase/Write, then on row 1: "USER", an 8-cell input at column 7,
-  // "PASSWD", a hidden 8-cell input at column 23, the cursor in the first.
-  const screen =
-    "f5c3" +
-    "114040" +
-    "1d60" +
-    ebcdicHex("USER") +
-    "1d40" +
-    "40".repeat(8) +
-    "1d60" +
-    ebcdicHex("PASSWD") +
-    "1d4c" +
-    "40".repeat(8) +
-    "1d60" +
-    "1140c613" +
-    "ffef";
-  host.socket?.write(Buffer.from(screen, "hex"));
+  host.socket?.write(Buffer.from(sameRowLogonScreen(true), "hex"));
 
   const done = session.logonByHand(session.ownerPass, "SIMON", "secret");
   await host.waitUntil(
@@ -305,6 +319,26 @@ test("a logon tabs from the user to a password field on the same row", async (t)
   assert.ok(host.received.includes("1140c6" + ebcdicHex("SIMON")));
   host.socket?.write(Buffer.from(READY_RECORD, "hex"));
   await done;
+});
+
+test("a logon refuses to type its password into a displayable field", async (t) => {
+  const config = logonConfig({});
+  config.logon.readyText = "PASSWD";
+  const fixture = await signOnSession(config, "");
+  t.after(() => fixture.close());
+  const { host, session, owner } = fixture;
+  host.socket?.write(Buffer.from(sameRowLogonScreen(false), "hex"));
+
+  await assert.rejects(
+    session.logonByHand(session.ownerPass, "SIMON", "secret"),
+    { code: "E3025", message: /non-display field/ },
+  );
+  await waitUntil(
+    () => owner.grid.rowText(0).includes("PASSWD"),
+    "the host screen to remain visible",
+  );
+  assert.ok(!JSON.stringify(owner.paints).includes("secret"));
+  assert.ok(!host.received.includes(ebcdicHex("secret")));
 });
 
 test("a REST call waits for a running logon to finish", async (t) => {

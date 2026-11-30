@@ -24,7 +24,7 @@ const ENHANCED_CHARACTERS =
 
 /** @param {string} text @returns {Buffer} 8 bytes of EBCDIC, blank padded */
 function padded(text) {
-  return textToEbcdic(text.padEnd(8, " "), "cp1047");
+  return textToEbcdic(text.padEnd(8, " "), "cp273");
 }
 
 /** @param {Buffer} a @param {Buffer} b @returns {Buffer} */

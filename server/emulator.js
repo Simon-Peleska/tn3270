@@ -803,7 +803,7 @@ export class Emulator extends EventEmitter {
   /**
    * b3270's run: the actions in order, stopping at the first failure.
    * Like b3270, Open waits for the host to let the keyboard go, and so does an action that sends an AID.
-   * @param {{action: string, args?: any[]}[]} actions
+  * @param {{action: string, args?: any[], hiddenOnly?: boolean}[]} actions
    * @returns {Promise<{success: boolean, text: string[], codes: (ErrorCode | null)[], time: number}>} codes holds each line's error code, or null for output; time is in seconds
    */
   async run(actions) {
@@ -816,7 +816,7 @@ export class Emulator extends EventEmitter {
     let success = true;
     let quitting = false;
     s.runSeq++;
-    for (const { action, args = [] } of actions) {
+    for (const { action, args = [], hiddenOnly = false } of actions) {
       s.runAction = action;
       s.runArgs = args;
       // Only the name: the arguments can be a typed password.
@@ -859,6 +859,7 @@ export class Emulator extends EventEmitter {
             input.mode,
             out,
             input.margin ?? true,
+            hiddenOnly,
           );
       } else if (!name) {
         fail(this.log, out, "E2312", `Unknown action: ${action}`);
@@ -892,8 +893,9 @@ export class Emulator extends EventEmitter {
    * the keyboard locks for the host, and any other lock ends it.
    * @param {string} text @param {StringMode} mode @param {RunText} out
    * @param {boolean} margin
+  * @param {boolean} hiddenOnly
    */
-  async string(text, mode, out, margin) {
+  async string(text, mode, out, margin, hiddenOnly) {
     const s = this.s;
     let rest = Array.from(text);
     let aborted = false;
@@ -931,12 +933,14 @@ export class Emulator extends EventEmitter {
             rest.join(""),
             mode === "paste",
             margin,
+            hiddenOnly,
           );
           rest = mode === "paste" ? [] : resumeAfter(rest, left);
         }
         s.runText = null;
         // stringscript.c: an error popped up by the input fails the String once it has to resume.
         aborted = out.codes.filter(Boolean).length > errors;
+        if (hiddenOnly && aborted) return false;
         if (s.kybdlock & kybd.KL_OERR_MASK) {
           fail(this.log, out, "E2330", "Operator error");
           return false;

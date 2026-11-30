@@ -21,6 +21,7 @@ import {
   isNumeric,
   isProtected,
   isSkip,
+  isZero,
   mdtClear,
   mdtSet,
   mutableCs,
@@ -1217,7 +1218,7 @@ export function hexInput(s, hex) {
  * Returns how many characters were left unprocessed (after an AID, or a locked keyboard).
  * @param {State} s @param {string} text @param {boolean} pasting
  */
-export function emulateInput(s, text, pasting, margin = true) {
+export function emulateInput(s, text, pasting, margin = true, hiddenOnly = false) {
   const ws = Array.from(text, (c) => /** @type {number} */ (c.codePointAt(0)));
   let xlen = ws.length;
   let i = 0;
@@ -1254,7 +1255,8 @@ export function emulateInput(s, text, pasting, margin = true) {
   while (xlen) {
     // It isn't possible to unlock the keyboard from a string.
     if (s.kybdlock) return 0;
-    if (pasting && in3270(s) && s.cursor < origAddr) return xlen - 1;
+    if (!hiddenOnly && pasting && in3270(s) && s.cursor < origAddr)
+      return xlen - 1;
     if (offMargin()) cursorMove(s, s.cursor - (s.cursor % s.cols) + origCol);
     if (lastAddr !== s.cursor) {
       lastAddr = s.cursor;
@@ -1263,6 +1265,19 @@ export function emulateInput(s, text, pasting, margin = true) {
       lastRow = row;
     }
     const c = ws[i];
+    if (
+      hiddenOnly &&
+      (!in3270(s) ||
+        s.fa[s.cursor] ||
+        !isZero(fieldAttribute(s, s.cursor)) ||
+        s.ec[s.cursor] === EBC_SO ||
+        s.ec[s.cursor] === EBC_SI ||
+        c < 0x20 ||
+        c === 0x7f)
+    ) {
+      popupError(s, "E3027", "Logon password requires a non-display field");
+      return xlen;
+    }
     let rescan = false;
     switch (state) {
       case "base":

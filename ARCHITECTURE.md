@@ -125,9 +125,9 @@ quiet.
 
 A logon (`Session.logon`) waits for a screen holding `logon.readyText`, types
 user, Tab, password, Enter, and waits for `logon.doneText`. While it runs,
-`logonEnded` is set, which holds every paint back and refuses input, so nobody sees the sign-on
-screen or types into it; when it ends, for good or ill, the whole screen is
-painted at once. The done-wait starts before the typing, because a run with
+`logonEnded` is set. Viewers see the host screen update normally but cannot
+type into it, and automated password input is restricted to non-display fields.
+The done-wait starts before the typing, because a run with
 Enter only returns once the host unlocks the keyboard, and a host that never
 does must still hit the timeout. The typed input is kept out of undo history
 and the debug log.

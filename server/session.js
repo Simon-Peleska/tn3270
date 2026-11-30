@@ -469,14 +469,11 @@ export class Session {
     if (this.closed) return;
 
     this.syncFields();
-    this.recordHistory();
+    if (this.logonEnded === null) this.recordHistory();
 
     if (this.statusStale) this.broadcastStatus();
 
-    if (this.logonEnded !== null) {
-      this.checkScreenWait();
-      return;
-    }
+    this.checkScreenWait();
 
     if (this.screenSize() !== this.announcedSize) {
       this.announceResize();
@@ -673,7 +670,7 @@ export class Session {
   /**
    * Single sign-on, as the user the proxy named, with a PassTicket made here
    * from the application's key.
-   * Any failure hands the owner the logon dialog instead.
+  * On failure, notify the owner and leave the host screen usable.
    *
    * @returns {Promise<void>}
    */
@@ -712,9 +709,9 @@ export class Session {
 
   /**
    * Waits for the logon screen, types the user, Tab, the password and
-   * Enter, then waits for the screen a logon lands on. Viewers are shown none
-   * of the host until it has finished or failed. The password goes straight to
-   * the emulator: never to the log, the recorder or the undo history.
+  * Enter, then waits for the screen a logon lands on. The password goes
+  * straight to a non-display field: never to viewers, the log, the recorder
+  * or the undo history.
    *
    * @param {string} user
    * @param {() => Promise<string>} password asked for only once the logon
@@ -747,7 +744,7 @@ export class Session {
         .run([
           { action: "PasteString", args: [hex(user)] },
           { action: "Tab" },
-          { action: "PasteString", args: [hex(secret)] },
+          { action: "PasteString", args: [hex(secret)], hiddenOnly: true },
           { action: "Enter" },
         ])
         .then(
@@ -766,7 +763,7 @@ export class Session {
         this.runQueuedInput();
       }
       this.clearHistory("logon");
-      if (!this.closed) this.releaseScreen();
+      this.scheduleFlush();
     }
   }
 
@@ -806,12 +803,6 @@ export class Session {
   }
 
   /** @returns {void} */
-  releaseScreen() {
-    if (this.screenSize() !== this.announcedSize) this.announceResize();
-    else this.repaintAll();
-  }
-
-  /** @returns {void} */
   announceResize() {
     this.announcedSize = this.screenSize();
     this.log.info("screen size changed", {
@@ -842,7 +833,6 @@ export class Session {
    * @returns {void}
    */
   repaint(viewer) {
-    if (this.logonEnded !== null) return;
     viewer.sendMessage(fullPaint(this.screen));
   }
 
