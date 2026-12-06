@@ -639,6 +639,47 @@ test("shift and the arrows select a rectangle from the cursor", () => {
   );
 });
 
+test("ctrl, shift and the arrows select whole words from the cursor", () => {
+  const screen = page();
+  screen.host.cursor = { row: 2, col: 0, visible: false };
+
+  screen.stepSelectionByWord(1);
+  assert.equal(screen.getSelection(), "PANE");
+  screen.stepSelectionByWord(1);
+  assert.equal(screen.getSelection(), "PANE 0");
+  screen.stepSelectionByWord(-1);
+  assert.equal(screen.getSelection(), "PANE");
+
+  screen.host.cursor = { row: 2, col: 10, visible: false };
+  screen.stepSelectionByWord(-1);
+  assert.equal(screen.getSelection(), "TEXT", "before the cursor, word starts");
+  screen.stepSelectionByWord(-1);
+  assert.equal(screen.getSelection(), "0 TEXT");
+});
+
+test("selecting by word goes by the words a panel shows, not the host's under it", () => {
+  const screen = page();
+  screen.overlay.put(2, 0, "PANEL_WIDE ", { fg: "red", bg: "blue", gr: null });
+  screen.host.cursor = { row: 2, col: 0, visible: false };
+
+  screen.stepSelectionByWord(1);
+  assert.equal(screen.getSelection(), "PANEL_WIDE");
+});
+
+test("selecting by word across rows keeps whole words in the rectangle's columns", () => {
+  const screen = page();
+  screen.host.put(3, 0, "PANE 1 TEXT", { fg: null, bg: null, gr: null });
+  screen.host.cursor = { row: 2, col: 10, visible: false };
+
+  screen.stepSelection(1, 0);
+  screen.stepSelectionByWord(-1);
+  assert.equal(
+    screen.getSelection(),
+    "TEXT\nTEXT",
+    "a left edge goes to word starts, even on a later row",
+  );
+});
+
 test("a keyboard selection starts at the cursor, not at the last click", () => {
   const screen = page();
   mouse(screen, "mousedown", 10, 10);

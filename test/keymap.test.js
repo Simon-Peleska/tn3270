@@ -212,6 +212,33 @@ test("left Ctrl alone is Reset, but not when it was on the way to Ctrl+C", () =>
   assert.equal(lone.keyup(key({ key: "Control", code: "ControlLeft" })), null);
 });
 
+test("ctrl, shift and the arrows select a word at a time, in the browser", () => {
+  assert.deepEqual(
+    mapKey(
+      key({
+        key: "ArrowLeft",
+        code: "ArrowLeft",
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+      lookup,
+    ),
+    { kind: "client", command: "SelectWordLeft" },
+  );
+  assert.deepEqual(
+    mapKey(
+      key({
+        key: "ArrowRight",
+        code: "ArrowRight",
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+      lookup,
+    ),
+    { kind: "client", command: "SelectWordRight" },
+  );
+});
+
 test("the rest of PCOMM's editing keys", () => {
   for (const { init, action } of [
     {

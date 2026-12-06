@@ -983,6 +983,56 @@ test("Start and End of field, and the word jumps, move within the field under th
   );
 });
 
+test("the word jumps go through protected text too, a word at a time, and are recorded as jumps", async (t) => {
+  const fixture = await startTracedSession("test/traces/fields.trc");
+  t.after(() => fixture.close());
+  const { session } = fixture;
+  const { screen } = session;
+  await settle(session);
+  await waitUntil(() => screen.fieldsFormatted, "the field map to load");
+  const controller = collectingViewer("controller");
+  session.attach(controller);
+  /** @param {import('../server/protocol.js').ClientMessage} message */
+  const send = async (message) => {
+    session.handleClientMessage(controller, message);
+    await settle(session);
+    return { row: screen.cursor.row, col: screen.cursor.col };
+  };
+  const lines = session.screenLines();
+  const row = lines.findIndex((line) => line.trim() !== "");
+  const first = { row, col: lines[row].search(/\S/) };
+  assert.equal(
+    screen.editable[first.row * screen.cols + first.col],
+    0,
+    "the screen's first word is protected text",
+  );
+
+  session.handleClientMessage(controller, {
+    type: "recorder",
+    action: "start",
+  });
+  await send({ type: "action", action: "MoveCursor1", args: ["1", "1"] });
+  assert.deepEqual(
+    await send({ type: "action", action: "NextWord" }),
+    first,
+    "NextWord stops on the first word on the screen, protected or not",
+  );
+  assert.deepEqual(
+    await send({ type: "action", action: "PreviousWord" }),
+    { row: 0, col: 0 },
+    "PreviousWord before the first word goes to the top, as nvim's b does",
+  );
+  assert.deepEqual(
+    session.recording?.steps.map((step) => step.action),
+    ["MoveCursor1", "NextWord", "PreviousWord"],
+  );
+  assert.equal(
+    keyboardLocked(session.emulator.s.ui.lock),
+    false,
+    "a jump into protected text must not lock the keyboard",
+  );
+});
+
 test("BackNewline on a screen with no fields falls back to the start of the row above", async (t) => {
   const fixture = await startTracedSession("test/traces/fields.trc");
   t.after(() => fixture.close());

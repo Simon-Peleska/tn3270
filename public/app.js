@@ -1782,6 +1782,16 @@ screenEl.addEventListener(
       redraw();
       return;
     }
+    if (
+      mapped.command === "SelectWordLeft" ||
+      mapped.command === "SelectWordRight"
+    ) {
+      session.screen.stepSelectionByWord(
+        mapped.command === "SelectWordRight" ? 1 : -1,
+      );
+      redraw();
+      return;
+    }
 
     // Copy, Cut and Paste are this browser's clipboard, not 3270 actions, so
     // keymap.js maps them but cannot dispatch them.

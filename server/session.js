@@ -5,6 +5,7 @@ import { ScreenModel } from "./screen.js";
 import { CSTATE_NAMES } from "./ui.js";
 import { fullPaint, paintDelta } from "./paint.js";
 import { pasteSegments } from "../public/paste.js";
+import { moveByWord } from "../public/words.js";
 import { AppError, describeError } from "./errors.js";
 import { MAX_CELLS, isHostAllowed } from "./protocol.js";
 import { logger, logsDebug } from "./log.js";
@@ -1318,6 +1319,26 @@ export class Session {
             message.action === "BackNewline"
               ? this.backNewlineTarget()
               : this.fieldStartTarget();
+          return this.runActions([moveCursor(target)]);
+        }
+        // The emulator's word jumps, b3270's, skip protected text; these go by
+        // nvim's `w` and `b` over the whole screen.
+        if (
+          message.action === "PreviousWord" ||
+          message.action === "NextWord"
+        ) {
+          const screen = this.screen;
+          const target = moveByWord(
+            screen,
+            (row, col) => screen.text(row * screen.cols + col, 1),
+            screen.cursor,
+            message.action === "NextWord" ? "w" : "b",
+          );
+          this.log.info("word jump", {
+            action: message.action,
+            from: { row: screen.cursor.row, col: screen.cursor.col },
+            to: target,
+          });
           return this.runActions([moveCursor(target)]);
         }
         return this.runEdit([

@@ -1,5 +1,6 @@
 import { Grid, visibleCell, visibleCursor, visibleText } from "./grid.js";
 import { chooseFontSize } from "./fitfont.js";
+import { moveByWord } from "./words.js";
 import {
   ansiColorIndex,
   grFlags,
@@ -297,19 +298,59 @@ export class Screen {
    * @returns {void}
    */
   stepSelection(rowStep, colStep) {
-    const cursor = this.host.cursor ?? { row: 0, col: 0 };
-    const start = this.selectionStart;
-    const anchoredAtCursor =
-      start !== null && start.row === cursor.row && start.col === cursor.col;
-    if (!this.hasSelection() || !anchoredAtCursor) {
-      this.selectionStart = { row: cursor.row, col: cursor.col };
-      this.selectionEnd = { row: cursor.row, col: cursor.col };
-    }
-    const end = this.selectionEnd ?? { row: 0, col: 0 };
+    const { end } = this.selectionFromCursor();
     this.selectionEnd = {
       row: Math.min(Math.max(end.row + rowStep, 0), this.rows - 1),
       col: Math.min(Math.max(end.col + colStep, 0), this.cols - 1),
     };
+  }
+
+  /**
+   * Ctrl+Shift+arrow, the same drag a word at a time, over the words the
+   * display shows, a panel's included. The rectangle takes in the cell its far
+   * corner lands on, so a corner that is the right edge goes to word ends
+   * (nvim's `e` and `ge`) and one that is the left edge to word starts (`w` and
+   * `b`): either way whole words are selected.
+   *
+   * @param {-1 | 1} direction
+   * @returns {void}
+   */
+  stepSelectionByWord(direction) {
+    const { anchor, end } = this.selectionFromCursor();
+    const rightEdge = end.col - anchor.col;
+    /** @type {import('./words.js').Motion} */
+    let motion;
+    if (direction > 0) motion = rightEdge >= 0 ? "e" : "w";
+    else motion = rightEdge > 0 ? "ge" : "b";
+    this.selectionEnd = moveByWord(
+      this,
+      (row, col) => visibleCell(this.host, this.overlay, row, col)?.ch,
+      end,
+      motion,
+    );
+  }
+
+  /**
+   * The keyboard selection, started afresh at the cursor unless it is already
+   * anchored there.
+   *
+   * @returns {{ anchor: { row: number, col: number }, end: { row: number, col: number } }}
+   */
+  selectionFromCursor() {
+    const cursor = this.host.cursor ?? { row: 0, col: 0 };
+    const start = this.selectionStart;
+    const end = this.selectionEnd;
+    if (
+      this.hasSelection() &&
+      start !== null &&
+      end !== null &&
+      start.row === cursor.row &&
+      start.col === cursor.col
+    )
+      return { anchor: start, end };
+    this.selectionStart = { row: cursor.row, col: cursor.col };
+    this.selectionEnd = { row: cursor.row, col: cursor.col };
+    return { anchor: this.selectionStart, end: this.selectionEnd };
   }
 
   /**

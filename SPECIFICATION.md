@@ -380,6 +380,7 @@ mnemonics:
 | Arrows, Home                      | Up, Down, Left, Right, Home                                        |
 | Alt-Left, Alt-Right               | PreviousWord, NextWord (never the browser's back)                  |
 | Ctrl-Left, Ctrl-Right             | PreviousWord, NextWord                                             |
+| Ctrl-Shift-Left, Ctrl-Shift-Right | grow or shrink the selection a word at a time                      |
 | End on the keypad                 | FieldEnd                                                           |
 | Ctrl-End                          | FieldEnd too, for keyboards with no keypad                         |
 | Ctrl-Home                         | FieldStart: the first cell of the field                            |
@@ -407,6 +408,21 @@ mnemonics:
 | Ctrl-1–4                          | aim the keyboard at that session                                   |
 | Ctrl-Shift-1–4                    | show that many sessions at once                                    |
 | Shift-click                       | open the underlined data set under it in the editor (§4.2)         |
+
+PreviousWord and NextWord from the page, a key or a macro, move the cursor by
+nvim's rules for `b` and `w` rather than b3270's: a word is a run of letters,
+digits and underscores or a run of other non-blank characters, the end of a row
+ends a word, and protected text counts like any other. The session works the
+target out from its own screen, in turn with the input queued before it, and
+records the jump as PreviousWord or NextWord, not as a position, so macros
+recorded before these rules replay with them too. Where `w` has no word left to
+go to, the cursor stays. Through the REST API they are still
+b3270's, which jump only between words in input fields, as s3270 scripts expect.
+
+Ctrl-Shift-Left and Ctrl-Shift-Right move the selection's far corner over the
+words the display shows, a panel's included: to a word end (nvim's `e`, `ge`)
+when that corner is the rectangle's right edge, and to a word start (`w`, `b`)
+when it is the left edge. The corner at the cursor stays where it is.
 
 Shift held on a key that prints nothing and has no Shift binding of its own
 counts as not held, so Shift left down from typing capitals does not swallow
