@@ -9,6 +9,13 @@ same screen live.
 browser ──WS── node (x3270 port) ──TN3270── mainframe
 ```
 
+## Acknowledgement
+
+Big parts of this project were directly ported from the x3270 project.
+This software wouldn't be possible without it.
+<https://github.com/pmattes/x3270>
+<https://x3270.miraheze.org/>
+
 ## Running it
 
 You need Node 22. `b3270` and `s3270` (from the x3270 suite) on `PATH` are
