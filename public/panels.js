@@ -46,6 +46,7 @@ import { charsLayout, printableCharacter } from "./panel-chars.js";
  * @property {(theme: import('./settings.js').Theme) => void} applyTheme
  * @property {(font: { name: string, family: string }) => void} applyFont
  * @property {(enabled: boolean) => void} applyFieldBackground
+ * @property {(shown: boolean) => void} applyStatusBar
  * @property {(model: number) => void} applyModel
  * @property {(value: string) => void} applyOversize
  * @property {(fontSize: number) => { cols: number, rows: number } | null} windowFit

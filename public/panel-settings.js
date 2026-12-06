@@ -58,10 +58,12 @@ export const settingsLayout = {
         "fitFontSize",
         "forceMaxFontSize",
         "fieldBackground",
+        "statusBar",
       ]);
       panel.deps.applyTheme(settings.theme());
       panel.deps.applyFont(settings.font());
       panel.deps.applyFieldBackground(settings.values.fieldBackground);
+      panel.deps.applyStatusBar(settings.values.statusBar);
       panel.refit();
       return true;
     }

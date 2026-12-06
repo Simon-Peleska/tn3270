@@ -83,6 +83,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   fitFontSize: 16,
   forceMaxFontSize: false,
   fieldBackground: true,
+  statusBar: true,
 });
 
 export const MIN_FIT_FONT_SIZE = 8;
@@ -199,6 +200,8 @@ export class Settings {
       this.values.fieldBackground = saved.fieldBackground;
     if (typeof saved.forceMaxFontSize === "boolean")
       this.values.forceMaxFontSize = saved.forceMaxFontSize;
+    if (typeof saved.statusBar === "boolean")
+      this.values.statusBar = saved.statusBar;
     if (typeof saved.model === "number") this.values.model = saved.model;
     if (
       saved.screenSize === "model" ||

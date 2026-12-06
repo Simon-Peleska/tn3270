@@ -239,6 +239,7 @@ export const ERRORS = Object.freeze({
   E5046: "The editor could not look up the data sets on the screen",
   E5047: "The editor may only type on a session this page controls",
   E5048: "The editor's actions did not reach the server",
+  E5049: "Status bar must be Y or N",
 
   E6001: "Static file not found",
   E6002: "WebSocket upgrade path is not a session",

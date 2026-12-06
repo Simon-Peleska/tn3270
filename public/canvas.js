@@ -97,7 +97,7 @@ const DATASET_NAME_MAX = 44;
  */
 export class Screen {
   /**
-   * @param {{ canvas: HTMLCanvasElement, theme: Theme, fieldBackground: boolean, redraw?: () => void, inRepo?: (dataset: string) => boolean }} options
+   * @param {{ canvas: HTMLCanvasElement, theme: Theme, fieldBackground: boolean, statusBar?: boolean, redraw?: () => void, inRepo?: (dataset: string) => boolean }} options
    *   `redraw` asks the page for a frame when a drag changes the selection.
    *   `inRepo` says which data set names to underline.
    */
@@ -107,6 +107,8 @@ export class Screen {
     /** @type {boolean} false leaves a typeable field the background it would
      * otherwise have had, so only its contents mark it out. */
     this.fieldBackground = options.fieldBackground;
+    /** @type {boolean} false gives the status row's space to the host's screen */
+    this.statusBar = options.statusBar ?? true;
 
     /** @type {number} 0 until the server has said how big the screen is */
     this.cols = 0;
@@ -167,14 +169,26 @@ export class Screen {
     });
   }
 
-  /** @returns {number} the host's rows plus the status row the page owns */
+  /** @returns {number} the host's rows plus the status row the page owns, if shown */
   get displayRows() {
-    return this.rows + 1;
+    return this.statusBar ? this.rows + 1 : this.rows;
   }
 
   /** @returns {number} the one row below the host's screen, drawn by the page */
   get statusRow() {
     return this.rows;
+  }
+
+  /**
+   * Call layout() after it: the screen is a row taller or shorter.
+   *
+   * @param {boolean} shown
+   * @returns {void}
+   */
+  showStatusBar(shown) {
+    if (shown === this.statusBar) return;
+    this.statusBar = shown;
+    this.overlay.resize(this.displayRows, this.cols);
   }
 
   /**
@@ -757,7 +771,7 @@ export class Screen {
     if (!this.dragging) return;
     const at = this.cellAt(event.clientX, event.clientY);
     if (at === null) return;
-    const row = Math.min(Math.max(at.row, 0), this.statusRow);
+    const row = Math.min(Math.max(at.row, 0), this.displayRows - 1);
     const col = Math.min(Math.max(at.col, 0), this.cols - 1);
 
     // A cell is ten pixels wide and mousemove fires at the refresh rate, so most

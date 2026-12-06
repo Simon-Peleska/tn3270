@@ -44,6 +44,17 @@ test("the optional maximum font size flag is saved and reset", () => {
   assert.deepEqual(saved.at(-1), {});
 });
 
+test("a hidden status bar is saved, survives a bad value and is reset", () => {
+  const { settings, saved } = fixture();
+  settings.restoreSaved({ statusBar: false });
+  settings.restoreSaved(/** @type {any} */ ({ statusBar: "no" }));
+  assert.equal(settings.values.statusBar, false);
+  settings.save();
+  assert.deepEqual(saved.at(-1), { statusBar: false });
+  settings.reset(["statusBar"]);
+  assert.equal(settings.values.statusBar, true);
+});
+
 test("a size from a version that never saved one is left alone, and a text size is clamped", () => {
   const { settings } = fixture();
   settings.restoreSaved({

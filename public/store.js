@@ -28,6 +28,7 @@ const LEGACY_KEYS = /** @type {const} */ ({
  *   the display cap when forceMaxFontSize is enabled
  * @property {boolean} forceMaxFontSize cap display text at fitFontSize, shrinking further when needed
  * @property {boolean} fieldBackground whether a typeable field is tinted
+ * @property {boolean} statusBar whether the status row is drawn under the host's screen
  */
 
 /**

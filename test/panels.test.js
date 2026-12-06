@@ -23,6 +23,7 @@ function fixture() {
     /** @type {string[]} */ themes: [],
     /** @type {string[]} */ fonts: [],
     /** @type {boolean[]} */ fieldBackgrounds: [],
+    /** @type {boolean[]} */ statusBars: [],
     /** @type {number[]} */ models: [],
     /** @type {string[]} */ oversizes: [],
     /** @type {(string | null)[]} */ hosts: [],
@@ -67,11 +68,14 @@ function fixture() {
     applyTheme: (theme) => calls.themes.push(theme.name),
     applyFont: (font) => calls.fonts.push(font.name),
     applyFieldBackground: (on) => calls.fieldBackgrounds.push(on),
+    applyStatusBar: (shown) => calls.statusBars.push(shown),
     applyModel: (model) => calls.models.push(model),
     applyOversize: (value) => calls.oversizes.push(value),
     windowFit: (fontSize) => ({
       cols: Math.floor(1600 / (fontSize * 0.6)),
-      rows: Math.floor(1000 / (fontSize * 1.2)) - 1,
+      rows:
+        Math.floor(1000 / (fontSize * 1.2)) -
+        (settings.values.statusBar ? 1 : 0),
     }),
     connect: (host) => calls.hosts.push(host),
     importRecording: () => {
@@ -583,10 +587,35 @@ test("font page toggles the maximum font size cap and rejects other answers", ()
   assert.match(screenOf(panels)[21], /E5018/);
 });
 
+test("screen size page hides the status bar, refits into its row and rejects other answers", () => {
+  const { panels, settings, calls } = fixture();
+  panels.open("size");
+  assert.match(screenOf(panels)[1], /Status bar Y \[Y\/N\]/);
+  onLine(panels, "Fit to window", "s");
+  press(panels, "Enter");
+  assert.equal(calls.oversizes.at(-1), "166x51");
+  // As the server would, once the screen is that size.
+  settings.oversize = "166x51";
+
+  press(panels, "MoveCursor1", ["2", "13"]);
+  type(panels, "N");
+  press(panels, "Enter");
+  assert.equal(settings.values.statusBar, false);
+  assert.deepEqual(calls.statusBars, [false]);
+  assert.equal(calls.saved.at(-1)?.statusBar, false);
+  assert.equal(calls.oversizes.at(-1), "166x52");
+
+  press(panels, "MoveCursor1", ["2", "13"]);
+  type(panels, "X");
+  press(panels, "Enter");
+  assert.equal(settings.values.statusBar, false);
+  assert.match(screenOf(panels)[21], /E5049/);
+});
+
 test("screen size selection applies and stays on its list", () => {
   const { panels, settings, calls } = fixture();
   panels.open("size");
-  assert.match(screenOf(panels)[3], /Model 2 - 24x80/);
+  assert.match(screenOf(panels)[4], /Model 2 - 24x80/);
   onLine(panels, "Model 4", "s");
   press(panels, "Enter");
   assert.deepEqual(calls.models, [4]);

@@ -285,7 +285,7 @@ let errorTimer;
 
 /**
  * Everything this page draws over a session's screen: the panels' own host
- * screen across all of it, the status row under it, and then an error and the
+ * screen across all of it, the status row under it if shown, and then an error and the
  * hint letters on top. The host's own grid is never touched, so taking the
  * overlay off puts the screen back without asking the server for it again.
  *
@@ -296,7 +296,8 @@ function drawChrome(slot) {
   const screen = slot.screen;
   if (screen.cols === 0) return;
   const overlay = screen.overlay;
-  const bottom = screen.statusRow;
+  // Without the status row, an error still needs a row: the host's last.
+  const bottom = screen.displayRows - 1;
   const colors = settings.theme().colors;
   const background = colors["background"] ?? "#000000";
   const foreground = colors["foreground"] ?? "#00ff00";
@@ -332,33 +333,35 @@ function drawChrome(slot) {
   // The one cursor on the page is where the keyboard types.
   screen.cursorStyle = !focused ? "hidden" : insert ? "underline" : "block";
 
-  const style = paint(statusInk, statusBar);
-  const loud = paint(statusInk, statusBar, true);
-  const cursor = overlay.cursor ?? screen.host.cursor ?? { row: 0, col: 0 };
-  const position = cursorPosition(cursor);
-  const positionCol = screen.cols - position.length - 1;
-  const buttons = statusButtons(slot, screen.cols);
-  const buttonsStart = buttons.at(-1)?.col ?? positionCol - 1;
-  // Browser zoom and OS display scaling together; the page cannot tell them apart.
-  const scale = Math.round((window.devicePixelRatio || 1) * 100);
-  const scaleText = scale === 100 ? "" : `Zoom ${scale}%`;
-  const scaleCol = buttonsStart - scaleText.length - 1;
-  const width = Math.max(0, (scaleText === "" ? buttonsStart : scaleCol) - 2);
-  const said = sharingText(slot);
-  overlay.put(bottom, 0, wide(""), style);
-  if (panes.length > 1) overlay.put(bottom, 0, String(slot.index + 1), loud);
-  if (said === null)
-    overlay.put(
-      bottom,
-      1,
-      renderOia({ ...oiaState(slot), insert }, null, width),
-      style,
-    );
-  else overlay.put(bottom, 1, said.slice(0, width), loud);
-  if (scaleText !== "") overlay.put(bottom, scaleCol, scaleText, loud);
-  for (const button of buttons)
-    overlay.put(bottom, button.col, button.label, loud);
-  overlay.put(bottom, positionCol, position, style);
+  if (screen.statusBar) {
+    const style = paint(statusInk, statusBar);
+    const loud = paint(statusInk, statusBar, true);
+    const cursor = overlay.cursor ?? screen.host.cursor ?? { row: 0, col: 0 };
+    const position = cursorPosition(cursor);
+    const positionCol = screen.cols - position.length - 1;
+    const buttons = statusButtons(slot, screen.cols);
+    const buttonsStart = buttons.at(-1)?.col ?? positionCol - 1;
+    // Browser zoom and OS display scaling together; the page cannot tell them apart.
+    const scale = Math.round((window.devicePixelRatio || 1) * 100);
+    const scaleText = scale === 100 ? "" : `Zoom ${scale}%`;
+    const scaleCol = buttonsStart - scaleText.length - 1;
+    const width = Math.max(0, (scaleText === "" ? buttonsStart : scaleCol) - 2);
+    const said = sharingText(slot);
+    overlay.put(bottom, 0, wide(""), style);
+    if (panes.length > 1) overlay.put(bottom, 0, String(slot.index + 1), loud);
+    if (said === null)
+      overlay.put(
+        bottom,
+        1,
+        renderOia({ ...oiaState(slot), insert }, null, width),
+        style,
+      );
+    else overlay.put(bottom, 1, said.slice(0, width), loud);
+    if (scaleText !== "") overlay.put(bottom, scaleCol, scaleText, loud);
+    for (const button of buttons)
+      overlay.put(bottom, button.col, button.label, loud);
+    overlay.put(bottom, positionCol, position, style);
+  }
 
   // Everything below belongs to the session the keyboard is on.
   if (!focused) return;
@@ -730,6 +733,11 @@ const panels = new Panels({
     for (const screen of screens) screen.fieldBackground = enabled;
     redraw();
   },
+  applyStatusBar: (shown) => {
+    console.info(shown ? "status bar shown" : "status bar hidden");
+    for (const screen of screens) screen.showStatusBar(shown);
+    applyLayout();
+  },
   applyModel: (model) => send({ type: "model", model }),
   applyOversize: (value) => send({ type: "oversize", value }),
   windowFit: (fontSize) => paneFit(fontSize),
@@ -838,8 +846,9 @@ function boxFit(box, fontSize) {
   // scaled fit would not agree with the next one.
   const cell = screens[0].measure(settings.font().family, fontSize);
   const cols = Math.floor(box.width / cell.width);
-  // One row is the OIA, which this side paints and the host knows nothing about.
-  const rows = Math.floor(box.height / cell.height) - 1;
+  // The status row is the OIA, which this side paints and the host knows nothing about.
+  const statusRows = settings.values.statusBar ? 1 : 0;
+  const rows = Math.floor(box.height / cell.height) - statusRows;
   if (cols < 1 || rows < 1) return null;
   return { cols, rows };
 }
@@ -1291,8 +1300,10 @@ async function reloadUserData(key) {
       /** @type {Partial<import('./store.js').StoredSettings>} */ (value),
     );
     applyTheme(settings.theme());
-    for (const screen of screens)
+    for (const screen of screens) {
       screen.fieldBackground = settings.values.fieldBackground;
+      screen.showStatusBar(settings.values.statusBar);
+    }
     await applyFont(settings.font());
   } else if (key === "keymap")
     keymap.setBindings(/** @type {import('./keymap.js').Bindings} */ (value));
@@ -1922,7 +1933,7 @@ function canvasClicked(index, event) {
     return;
   }
 
-  if (row === screen.statusRow) {
+  if (screen.statusBar && row === screen.statusRow) {
     const button = statusButtons(session, screen.cols).find(
       (each) => col >= each.col && col < each.col + each.label.length,
     );
@@ -2038,6 +2049,7 @@ try {
         canvas,
         theme: settings.theme().colors,
         fieldBackground: settings.values.fieldBackground,
+        statusBar: settings.values.statusBar,
         redraw,
         inRepo,
       }),

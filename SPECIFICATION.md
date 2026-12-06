@@ -109,6 +109,10 @@ the host.
   size used to measure a fit-to-window screen. Normally the displayed text
   floats to fill the pane; with **Force max font size** enabled it grows no
   larger than this setting, but still shrinks when the pane is too small.
+- The Screen size panel's **Status bar** (Y/N, saved in the browser) takes the
+  status row away and gives its space to the host's screen; a fit-to-window
+  screen is fitted again with the extra row. An error is still shown, over the
+  host's last row, and a bad answer is `E5049`.
 - The size is negotiated with the host once, when the connection is opened, so
   changing either the model or the fit **drops the connection and reopens the
   same host**. The settings panel says so before it does it. Observers cannot
@@ -842,6 +846,7 @@ browser, `E6xxx` server transport, `E7xxx` REST, `E8xxx` user data, `E9xxx` sing
 | `E5046` | The editor could not look up the data sets on the screen       |
 | `E5047` | The editor may only type on a session this page controls       |
 | `E5048` | The editor's actions did not reach the server                  |
+| `E5049` | Status bar must be Y or N                                      |
 | `E6001` | Static file not found                                          |
 | `E6002` | WebSocket upgrade path is not a session                        |
 | `E6003` | WebSocket closed unexpectedly                                  |
