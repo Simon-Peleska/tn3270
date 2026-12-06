@@ -808,6 +808,45 @@ function applyTheme(theme) {
   redraw();
 }
 
+/** @returns {void} the pane's resize observer refits the screen to the new size */
+function toggleFullscreen() {
+  if (document.fullscreenElement !== null) {
+    console.info("leaving full screen");
+    void document.exitFullscreen();
+    return;
+  }
+  console.info("going full screen");
+  document.documentElement
+    .requestFullscreen()
+    .then(() => lockEscape())
+    .catch((cause) => {
+      showError("E5050", "The page could not go full screen", cause);
+    });
+}
+
+/**
+ * Esc is Attn, which the host's menus need, but in full screen the browser
+ * takes it to leave. Locked, a tap reaches the page and leaving takes holding
+ * Esc. Only Chromium can; elsewhere Esc still leaves full screen.
+ *
+ * @returns {Promise<void>}
+ */
+async function lockEscape() {
+  const keyboard = /** @type {{ lock?: (keys: string[]) => Promise<void> }} */ (
+    /** @type {any} */ (navigator).keyboard ?? {}
+  );
+  if (keyboard.lock === undefined) {
+    console.info("this browser cannot keep Esc in full screen");
+    return;
+  }
+  try {
+    await keyboard.lock(["Escape"]);
+    console.info("Esc kept for the host; hold it to leave full screen");
+  } catch (cause) {
+    showError("E5051", "Esc could not be kept from leaving full screen", cause);
+  }
+}
+
 /**
  * @param {{ name: string, family: string }} font
  * @returns {Promise<void>}
@@ -1604,6 +1643,12 @@ window.addEventListener(
       if (event.repeat) return;
       if (command === "ToggleKeyboard") toggleKeyboard();
       else toggleRecording();
+      return;
+    }
+    if (command === "Fullscreen") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggleFullscreen();
       return;
     }
     if (command === "OpenChars") {

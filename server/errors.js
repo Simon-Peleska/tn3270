@@ -240,6 +240,8 @@ export const ERRORS = Object.freeze({
   E5047: "The editor may only type on a session this page controls",
   E5048: "The editor's actions did not reach the server",
   E5049: "Status bar must be Y or N",
+  E5050: "The page could not go full screen",
+  E5051: "Esc could not be kept from leaving full screen",
 
   E6001: "Static file not found",
   E6002: "WebSocket upgrade path is not a session",

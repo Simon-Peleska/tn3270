@@ -113,6 +113,11 @@ the host.
   status row away and gives its space to the host's screen; a fit-to-window
   screen is fitted again with the extra row. An error is still shown, over the
   host's last row, and a bad answer is `E5049`.
+- `Alt+Enter` (the `Fullscreen` command) puts the page in the browser's full
+  screen and takes it out again; `E5050` when the browser refuses. Esc is Attn,
+  so in Chromium the page locks it with the Keyboard Lock API: a tap goes to the
+  host and holding Esc leaves full screen (`E5051` if the lock fails). Other
+  browsers have no such lock, and there Esc still leaves full screen.
 - The size is negotiated with the host once, when the connection is opened, so
   changing either the model or the fit **drops the connection and reopens the
   same host**. The settings panel says so before it does it. Observers cannot
@@ -847,6 +852,8 @@ browser, `E6xxx` server transport, `E7xxx` REST, `E8xxx` user data, `E9xxx` sing
 | `E5047` | The editor may only type on a session this page controls       |
 | `E5048` | The editor's actions did not reach the server                  |
 | `E5049` | Status bar must be Y or N                                      |
+| `E5050` | The page could not go full screen                              |
+| `E5051` | Esc could not be kept from leaving full screen                 |
 | `E6001` | Static file not found                                          |
 | `E6002` | WebSocket upgrade path is not a session                        |
 | `E6003` | WebSocket closed unexpectedly                                  |

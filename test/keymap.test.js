@@ -54,6 +54,11 @@ test("the macros, keyboard, and recorder shortcuts are client commands", () => {
   assert.equal(keymap.labelFor("Macros"), "Ctrl+M");
   assert.equal(keymap.labelFor("Menu"), "Alt+M");
   assert.equal(keymap.labelFor("ToggleKeyboard"), "Ctrl+K");
+  assert.equal(keymap.labelFor("Fullscreen"), "Alt+Enter");
+  assert.deepEqual(
+    mapKey(key({ key: "Enter", code: "Enter", altKey: true }), lookup),
+    { kind: "client", command: "Fullscreen" },
+  );
   assert.equal(keymap.labelFor("ToggleRecording"), "Ctrl+E");
   assert.equal(keymap.labelFor("RepeatRecording"), "Ctrl+.");
 });
