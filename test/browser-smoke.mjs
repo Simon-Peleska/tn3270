@@ -561,7 +561,7 @@ test("a right click and a wheel turn sideways move the cursor and run what they 
   assert.deepEqual(browser.exceptions, []);
 });
 
-test("Ctrl+C copies the selection and lets go of it, as Ctrl+X does", async (t) => {
+test("Ctrl+C copies the selection and lets go of it, as Ctrl+X does, under an extension's overlay", async (t) => {
   const browser = await startBrowser(t);
   await browser.command("Browser.grantPermissions", {
     permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
@@ -575,7 +575,11 @@ test("Ctrl+C copies the selection and lets go of it, as Ctrl+X does", async (t) 
     navigator.clipboard.writeText = async (text) => {
       window.copies.push(text);
       console.info("copied");
-    };`,
+    };
+    // What LastPass leaves over a page just after the browser starts.
+    const veil = document.createElement("div");
+    veil.style.cssText = "position: fixed; inset: 0; z-index: 2147483647";
+    document.body.append(veil);`,
   });
   const box = await browser.command("Runtime.evaluate", {
     expression: `(() => {

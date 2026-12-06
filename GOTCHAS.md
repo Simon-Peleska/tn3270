@@ -123,3 +123,21 @@ report that started it was Windows at 140% display scaling. `test/canvas.test.js
 stubs `devicePixelRatio` to 1.4 and asserts both halves — one fill per run, and
 every fill edge on the device grid — which is the part that can be checked
 without the laptop it happens on.
+
+## LastPass eats presses in the top right corner
+
+Right after the browser starts, the LastPass extension leaves an invisible
+400x600 CSS px frame (`extension-pendo.html`, its in-product guides) fixed to
+the page's top right at z-index 2147483647. Presses there never reach the
+canvas, so a selection "never starts past some row or column"; which cells
+that is moves with zoom and screen size, so it looked like a scaling bug.
+A reload drops the frame. No z-index can beat it, so `#screen` is a
+`popover="manual"` shown at startup: the top layer sits above every z-index.
+Full screen puts `<html>` into the top layer after it; Chromium still paints
+the popover on top, but by the spec's order it need not, so `raiseScreen`
+shows it again on `fullscreenchange` (unverified in Firefox). Anything the
+page shows has to live inside `#screen`, or it ends up under the screen. A
+browser without popovers logs `E5052` and runs as before, unprotected. An
+extension that puts its own frame in the top layer after startup (1Password
+does for its menus) lands above us again. The browser smoke test that copies a
+selection drags it under the same kind of veil.

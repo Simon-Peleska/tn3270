@@ -409,6 +409,13 @@ mnemonics:
 | Ctrl-Shift-1–4                    | show that many sessions at once                                    |
 | Shift-click                       | open the underlined data set under it in the editor (§4.2)         |
 
+A press only becomes a drag once the mouse has moved 4 CSS pixels from it, so
+a click that wobbles across the edge of a small cell is still a click and moves
+the cursor to the cell it was pressed in. A press in the margin starts on the
+nearest cell. The click that ends a drag does not move the cursor, and a drag
+stops once the mouse moves with the left button up, so a mouseup lost outside
+the window does not leave the selection following the mouse.
+
 PreviousWord and NextWord from the page, a key or a macro, move the cursor by
 nvim's rules for `b` and `w` rather than b3270's: a word is a run of letters,
 digits and underscores or a run of other non-blank characters, the end of a row
@@ -870,6 +877,8 @@ browser, `E6xxx` server transport, `E7xxx` REST, `E8xxx` user data, `E9xxx` sing
 | `E5049` | Status bar must be Y or N                                      |
 | `E5050` | The page could not go full screen                              |
 | `E5051` | Esc could not be kept from leaving full screen                 |
+| `E5052` | This browser has no top layer to raise the screen into         |
+| `E5053` | The screen could not be raised above other layers              |
 | `E6001` | Static file not found                                          |
 | `E6002` | WebSocket upgrade path is not a session                        |
 | `E6003` | WebSocket closed unexpectedly                                  |

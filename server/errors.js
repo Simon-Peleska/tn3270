@@ -242,6 +242,8 @@ export const ERRORS = Object.freeze({
   E5049: "Status bar must be Y or N",
   E5050: "The page could not go full screen",
   E5051: "Esc could not be kept from leaving full screen",
+  E5052: "This browser has no top layer to raise the screen into",
+  E5053: "The screen could not be raised above other layers",
 
   E6001: "Static file not found",
   E6002: "WebSocket upgrade path is not a session",

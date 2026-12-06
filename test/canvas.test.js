@@ -239,15 +239,30 @@ function page() {
  * @returns {void}
  */
 function mouse(screen, type, row, col) {
+  mouseAt(
+    screen,
+    type,
+    screen.rect.x + col * screen.metrics.width + 1,
+    screen.rect.y + row * screen.metrics.height + 1,
+  );
+}
+
+/**
+ * The left button, held from the mousedown until the mouseup.
+ *
+ * @param {Screen} screen
+ * @param {string} type
+ * @param {number} x client pixels
+ * @param {number} y
+ * @param {number} [buttons] held while it happens
+ * @returns {void}
+ */
+function mouseAt(screen, type, x, y, buttons = type === "mouseup" ? 0 : 1) {
   const target =
-    type === "mouseup"
+    type === "mouseup" || type === "mousemove"
       ? documentListeners
       : Reflect.get(screen.canvas, "listeners");
-  target[type]({
-    button: 0,
-    clientX: screen.rect.x + col * screen.metrics.width + 1,
-    clientY: screen.rect.y + row * screen.metrics.height + 1,
-  });
+  target[type]({ button: 0, buttons, clientX: x, clientY: y });
   flushFrames();
 }
 
@@ -721,6 +736,64 @@ test("a keyboard selection stops at the edge of the host's screen", () => {
     bottom: 23,
     right: 79,
   });
+});
+
+test("a click that wobbles across a cell edge is still a click, on the cell pressed", () => {
+  const screen = page();
+  const edge = screen.rect.x + 4 * screen.metrics.width;
+  const y = screen.rect.y + 2 * screen.metrics.height + 1;
+
+  mouseAt(screen, "mousedown", edge - 1, y);
+  mouseAt(screen, "mousemove", edge + 2, y);
+  mouseAt(screen, "mouseup", edge + 2, y);
+  assert.equal(screen.hasSelection(), false);
+  const click = { button: 0, clientX: edge + 2, clientY: y };
+  assert.deepEqual(
+    screen.clickedCell(/** @type {MouseEvent} */ (click)),
+    { row: 2, col: 3 },
+    "the cursor goes where the button went down, not the cell next to it",
+  );
+
+  mouseAt(screen, "mousedown", edge - 1, y);
+  mouseAt(screen, "mousemove", edge + 1, y);
+  mouseAt(screen, "mousemove", edge + 3 * screen.metrics.width, y);
+  assert.equal(
+    screen.getSelection(),
+    "E 0 T",
+    "past the wobble, the drag selects from the cell it was pressed in",
+  );
+  mouseAt(screen, "mouseup", edge + 2, y);
+  assert.deepEqual(
+    screen.clickedCell(/** @type {MouseEvent} */ (click)),
+    { row: 2, col: 4 },
+    "a click ending a real drag is where it came up",
+  );
+});
+
+test("a press in the margin starts on the nearest cell, so a move there selects nothing", () => {
+  const screen = page();
+  screen.layout({ x: 0, y: 0, width: 1600, height: 1600 }, "monospace");
+  assert.ok(screen.rect.y > 14, "the cells are centred with a margin above");
+  assert.ok(screen.metrics.height > 12, "the press lands one row above");
+
+  mouseAt(screen, "mousedown", screen.rect.x + 1, screen.rect.y - 12);
+  mouseAt(screen, "mousemove", screen.rect.x + 1, screen.rect.y - 4);
+  mouseAt(screen, "mouseup", screen.rect.x + 1, screen.rect.y - 4);
+  assert.equal(screen.hasSelection(), false);
+  assert.equal(screen.getSelection(), "");
+});
+
+test("a drag whose mouseup was lost stops when the mouse moves with no button held", () => {
+  const screen = page();
+  mouse(screen, "mousedown", 2, 0);
+  mouseAt(screen, "mousemove", screen.rect.x + 200, screen.rect.y + 60, 0);
+  assert.equal(screen.hasSelection(), false);
+  mouseAt(screen, "mousemove", screen.rect.x + 300, screen.rect.y + 90, 1);
+  assert.equal(
+    screen.hasSelection(),
+    false,
+    "the drag is over until a new press",
+  );
 });
 
 test("a drag that leaves the screen stays clamped inside it", () => {

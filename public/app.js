@@ -72,6 +72,37 @@ function element(id) {
 
 const screenEl = element("screen");
 
+/**
+ * Into the top layer, above any z-index: LastPass leaves an invisible frame
+ * at the highest one over the page's top right, eating presses there.
+ * Full screen puts the page above it, so it comes up again after.
+ *
+ * @returns {void}
+ */
+function raiseScreen() {
+  if (!screenEl.hasAttribute("popover")) return;
+  // Older browsers ignore the popover attribute and show #screen as is.
+  if (typeof screenEl.showPopover !== "function") {
+    console.warn(
+      "[E5052] This browser has no top layer; an extension's overlay can cover the screen",
+    );
+    return;
+  }
+  try {
+    if (screenEl.matches(":popover-open")) screenEl.hidePopover();
+    screenEl.showPopover();
+  } catch (cause) {
+    console.warn(
+      "[E5053] The screen could not be raised above other layers",
+      cause,
+    );
+    // A closed popover is display: none; without the attribute #screen shows as is.
+    screenEl.removeAttribute("popover");
+  }
+}
+raiseScreen();
+document.addEventListener("fullscreenchange", raiseScreen);
+
 // The page's markup is fixed: `index.html` has a canvas for every session, and
 // nothing here ever builds, moves or removes an element.
 const paneCanvases = Array.from({ length: MAX_SESSIONS }, (_, index) => {
@@ -1955,7 +1986,7 @@ function canvasClicked(index, event) {
   focusSlot(index);
   const screen = session.screen;
   const name = MOUSE_BUTTONS[event.button];
-  const hit = screen.cellAt(event.clientX, event.clientY);
+  const hit = screen.clickedCell(event);
   if (name === undefined || hit === null) return;
   const { row, col } = hit;
   /** @type {import('../server/protocol.js').ActionMessage} */

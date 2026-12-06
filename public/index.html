@@ -106,9 +106,16 @@
         overflow: hidden;
         background: #000;
       }
+      /* A popover, for the top layer; undo the browser's popover box. */
       #screen {
-        position: relative;
-        height: 100%;
+        position: fixed;
+        inset: 0;
+        width: auto;
+        height: auto;
+        margin: 0;
+        border: 0;
+        padding: 0;
+        background: transparent;
         overflow: hidden;
         outline: none;
       }
@@ -131,7 +138,7 @@
   </head>
   <body>
     <!-- Errors show in place on the status line; a redirect would drop the session. -->
-    <main id="screen" tabindex="0">
+    <main id="screen" tabindex="0" popover="manual">
       <!-- One per session, laid out as panes: see sessions.js. -->
       <canvas id="pane-1"></canvas>
       <canvas id="pane-2" hidden></canvas>

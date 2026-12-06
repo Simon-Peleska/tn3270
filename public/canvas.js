@@ -92,6 +92,9 @@ const DATASET_PATTERN =
   /(?<![\w#@$.-])[A-Z#@$][A-Z0-9#@$-]{0,7}(?:\.[A-Z#@$][A-Z0-9#@$-]{0,7})*(?:\([A-Z#@$][A-Z0-9#@$]{0,7}\))?(?![\w#@$-])/g;
 const DATASET_NAME_MAX = 44;
 
+/** CSS pixels a press has to move to be a drag; Windows' own default is 4. */
+const DRAG_THRESHOLD = 4;
+
 /**
  * A session's canvas and its cells on it: their grids, where they sit and how
  * big they are. Everything visible in the pane is drawn here, in one pass.
@@ -145,6 +148,8 @@ export class Screen {
     this.selectionEnd = null;
     /** @type {boolean} whether a drag is selecting, for as long as it lasts */
     this.dragging = false;
+    /** @type {{ x: number, y: number } | null} where the button went down, until the drag has left it */
+    this.pressedAt = null;
 
     /** @type {HTMLCanvasElement} */
     this.canvas = options.canvas;
@@ -162,7 +167,8 @@ export class Screen {
     this.canvas.addEventListener("mousedown", (event) =>
       this.beginSelection(event),
     );
-    this.canvas.addEventListener("mousemove", (event) =>
+    // On the document: a drag that leaves the canvas still moves the end.
+    document.addEventListener("mousemove", (event) =>
       this.extendSelection(event),
     );
     document.addEventListener("mouseup", () => {
@@ -206,6 +212,8 @@ export class Screen {
     this.links = Array(rows * cols).fill(null);
     this.datasets = Array(rows * cols).fill(null);
     this.clearSelection();
+    this.dragging = false;
+    this.pressedAt = null;
   }
 
   /** @param {import('../server/protocol.js').PaintMessage} paint */
@@ -789,6 +797,21 @@ export class Screen {
   }
 
   /**
+   * The cell a click means. A left click that wobbled under the drag threshold
+   * means the cell it was pressed in, not the one next to it it came up in.
+   *
+   * @param {MouseEvent} event the click
+   * @returns {{ row: number, col: number } | null} as cellAt
+   */
+  clickedCell(event) {
+    const press = this.pressedAt;
+    if (event.button !== 0 || press === null)
+      return this.cellAt(event.clientX, event.clientY);
+    this.pressedAt = null;
+    return this.cellAt(press.x, press.y);
+  }
+
+  /**
    * @param {MouseEvent} event
    * @returns {void}
    */
@@ -798,8 +821,15 @@ export class Screen {
     if (hit === null) return;
     const had = this.hasSelection();
     this.dragging = true;
-    this.selectionStart = hit;
-    this.selectionEnd = hit;
+    this.pressedAt = { x: event.clientX, y: event.clientY };
+    // Clamped like the drag's end: a start left off the screen, in the margin,
+    // makes the slightest wobble a selection nobody can see.
+    const start = {
+      row: Math.min(Math.max(hit.row, 0), this.displayRows - 1),
+      col: Math.min(Math.max(hit.col, 0), this.cols - 1),
+    };
+    this.selectionStart = start;
+    this.selectionEnd = start;
     // A press is not a selection yet; only a previous one has to come off.
     if (had) this.redraw();
   }
@@ -810,6 +840,23 @@ export class Screen {
    */
   extendSelection(event) {
     if (!this.dragging) return;
+    // Windows loses the mouseup when the button comes up outside the window,
+    // or Alt-Tab cuts in; then the selection would follow a mouse no one holds.
+    if ((event.buttons & 1) === 0) {
+      this.dragging = false;
+      return;
+    }
+    // A hand moves a pixel or two while it clicks, and an oversize screen's
+    // cells are only a few pixels wide: that is a click, not a drag, or the
+    // click is swallowed as the end of a two-cell selection.
+    const press = this.pressedAt;
+    if (
+      press !== null &&
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) <
+        DRAG_THRESHOLD
+    )
+      return;
+    this.pressedAt = null;
     const at = this.cellAt(event.clientX, event.clientY);
     if (at === null) return;
     const row = Math.min(Math.max(at.row, 0), this.displayRows - 1);
