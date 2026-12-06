@@ -1218,7 +1218,13 @@ export function hexInput(s, hex) {
  * Returns how many characters were left unprocessed (after an AID, or a locked keyboard).
  * @param {State} s @param {string} text @param {boolean} pasting
  */
-export function emulateInput(s, text, pasting, margin = true, hiddenOnly = false) {
+export function emulateInput(
+  s,
+  text,
+  pasting,
+  margin = true,
+  hiddenOnly = false,
+) {
   const ws = Array.from(text, (c) => /** @type {number} */ (c.codePointAt(0)));
   let xlen = ws.length;
   let i = 0;

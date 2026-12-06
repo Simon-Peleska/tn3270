@@ -788,6 +788,7 @@ browser, `E6xxx` server transport, `E7xxx` REST, `E8xxx` user data, `E9xxx` sing
 | `E3024` | A logon is already running                                     |
 | `E3025` | Logon could not be typed                                       |
 | `E3026` | Session closed during the logon                                |
+| `E3027` | Logon password requires a non-display field                    |
 | `E4001` | WebSocket message was not valid JSON                           |
 | `E4002` | WebSocket message had an unknown type                          |
 | `E4003` | Pasted text is too large to type into a screen                 |

@@ -670,7 +670,7 @@ export class Session {
   /**
    * Single sign-on, as the user the proxy named, with a PassTicket made here
    * from the application's key.
-  * On failure, notify the owner and leave the host screen usable.
+   * On failure, notify the owner and leave the host screen usable.
    *
    * @returns {Promise<void>}
    */
@@ -709,9 +709,9 @@ export class Session {
 
   /**
    * Waits for the logon screen, types the user, Tab, the password and
-  * Enter, then waits for the screen a logon lands on. The password goes
-  * straight to a non-display field: never to viewers, the log, the recorder
-  * or the undo history.
+   * Enter, then waits for the screen a logon lands on. The password goes
+   * straight to a non-display field: never to viewers, the log, the recorder
+   * or the undo history.
    *
    * @param {string} user
    * @param {() => Promise<string>} password asked for only once the logon

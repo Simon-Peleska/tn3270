@@ -102,7 +102,10 @@ test("single sign-on keeps the host visible while input is locked", async (t) =>
   });
   const { host, session, owner } = fixture;
 
-  await waitUntil(() => sawSignOnScreen(owner), "the sign-on screen to be painted");
+  await waitUntil(
+    () => sawSignOnScreen(owner),
+    "the sign-on screen to be painted",
+  );
   await host.waitUntil(
     () => host.received.includes("ffef"),
     5000,
@@ -144,7 +147,10 @@ test("with no user from the proxy, the owner can type into the host's sign-on sc
     () => sawSignOnScreen(fixture.owner),
     "the host's screen to be shown",
   );
-  fixture.session.handleClientMessage(fixture.owner, { type: "text", value: "MANUAL42" });
+  fixture.session.handleClientMessage(fixture.owner, {
+    type: "text",
+    value: "MANUAL42",
+  });
   await waitUntil(
     () => JSON.stringify(fixture.owner.paints).includes("MANUAL42"),
     "manual input to be painted on the host's screen",

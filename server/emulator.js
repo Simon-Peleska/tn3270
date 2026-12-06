@@ -803,7 +803,7 @@ export class Emulator extends EventEmitter {
   /**
    * b3270's run: the actions in order, stopping at the first failure.
    * Like b3270, Open waits for the host to let the keyboard go, and so does an action that sends an AID.
-  * @param {{action: string, args?: any[], hiddenOnly?: boolean}[]} actions
+   * @param {{action: string, args?: any[], hiddenOnly?: boolean}[]} actions
    * @returns {Promise<{success: boolean, text: string[], codes: (ErrorCode | null)[], time: number}>} codes holds each line's error code, or null for output; time is in seconds
    */
   async run(actions) {
@@ -893,7 +893,7 @@ export class Emulator extends EventEmitter {
    * the keyboard locks for the host, and any other lock ends it.
    * @param {string} text @param {StringMode} mode @param {RunText} out
    * @param {boolean} margin
-  * @param {boolean} hiddenOnly
+   * @param {boolean} hiddenOnly
    */
   async string(text, mode, out, margin, hiddenOnly) {
     const s = this.s;
